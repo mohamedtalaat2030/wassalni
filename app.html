@@ -70,11 +70,24 @@ a.btn{display:block;text-align:center;text-decoration:none}a.btn.sm{display:inli
 <div id="v"></div>
 <script>
 const $=s=>document.querySelector(s),N=n=>Number(n).toLocaleString('ar-EG'),X=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
-const S={base:localStorage.wbase||'',tok:localStorage.wt||'',mode:'in',ti:0,fare:0,open:{list:[],total:0},dest:null,hist:null,tab:'home',sel:'dest',from:null,res:null,pay:'cash',near:[],cn:''};
+const DEFAULT_BASE='';
+const resolveBase=()=>{
+ const saved=(localStorage.wbase||'').trim().replace(/\/+$/,'');
+ if(saved)return saved;
+ if(DEFAULT_BASE)return DEFAULT_BASE.replace(/\/+$/,'');
+ if(location.protocol==='http:'||location.protocol==='https:')return '';
+ return '';
+};
+const S={base:resolveBase(),tok:localStorage.wt||'',mode:'in',ti:0,fare:0,open:{list:[],total:0},dest:null,hist:null,tab:'home',sel:'dest',from:null,res:null,pay:'cash',near:[],cn:''};
 const ST={open:'بندور على عروض',accepted:'السواق جاي لك',arrived:'السواق وصل',started:'الرحلة جارية',completed:'وصلت بالسلامة',cancelled:'اتلغت'};
 try{const q=new URLSearchParams(location.search);if(q.get('ref'))localStorage.wref=q.get('ref')}catch{}
-async function api(p,b){const r=await fetch(S.base+'/api/'+p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.tok},body:b?JSON.stringify(b):undefined});const j=await r.json();if(!r.ok){const e=new Error(j.error||'خطأ');e.code=r.status;throw e}return j}
+async function api(p,b){
+ const url=(S.base||'')+'/api/'+p;
+ const r=await fetch(url,{method:b?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.tok},body:b?JSON.stringify(b):undefined});
+ const j=await r.json();
+ if(!r.ok){const e=new Error(j.error||'خطأ');e.code=r.status;throw e}
+ return j;
+}
 const av=n=>`<div class="av">${X(String(n)[0])}</div>`,btn=(a,d,t,c='btn sm')=>`<button class="${c}" data-a="${a}" data-b='${JSON.stringify(d)}'>${t}</button>`;
 
 const FB={lat:30.0444,lng:31.2357},here=()=>S.loc||FB;
@@ -148,7 +161,7 @@ function login(){
  ${S.resetMode&&!r?`<div class="card"><b>استعادة كلمة السر عبر بوت التليجرام</b><div class="mut" style="margin:6px 0">1) افتح البوت <a href="${X(botLink)}" target="_blank" rel="noopener" style="color:var(--pri);font-weight:700">@${X(botUser)}</a> وأرسل رقم موبايلك لربط الحساب.<br>2) اكتب رقم موبايلك هنا واضغط "إرسال كود عبر التليجرام".</div><input id="rp_phone" inputmode="numeric" placeholder="رقم الموبايل" value="${X(S.rpPhone||'')}"><button class="btn sm" data-a="resetrequest">إرسال كود عبر التليجرام</button>${S.rpMsg?`<div class="warn" style="margin:8px 0">${X(S.rpMsg)} <a href="${X(botLink)}" target="_blank" rel="noopener" style="color:var(--pri);font-weight:700">فتح البوت</a></div>`:''}<div style="margin-top:8px"></div><input id="rp_code" inputmode="numeric" placeholder="كود الاستعادة من التليجرام"><input id="rp_pin" type="password" inputmode="numeric" placeholder="كلمة السر الجديدة (4 إلى 6 أرقام)"><button class="btn" data-a="resetconfirm">تغيير كلمة السر</button><button class="btn ghost" data-a="resetback">رجوع للدخول</button></div>`:
  `${r?`<input id="f_name" placeholder="الاسم"><div class="tabs"><button data-a="role" data-b='{"r":"passenger"}' aria-pressed="${S.role!=='driver'}">راكب</button><button data-a="role" data-b='{"r":"driver"}' aria-pressed="${S.role==='driver'}">سواق</button></div>
  ${S.role==='driver'?'<input id="f_car" placeholder="العربية (مثال: كيا سيراتو أبيض)"><input id="f_plate" placeholder="رقم اللوحة"><input id="f_wallet" placeholder="رقم إنستا باي أو المحفظة لاستلام الأجرة (اختياري)">':''}`:''}
- ${NATIVE?`<input id="f_srv" dir="ltr" placeholder="عنوان السيرفر مثال: http://192.168.1.5:3000" value="${X(S.base)}">`:''}<input id="f_phone" inputmode="numeric" placeholder="رقم الموبايل"><input id="f_pin" type="password" inputmode="numeric" placeholder="PIN (٤ إلى ٦ أرقام)">${r?`<input id="f_ref" dir="ltr" placeholder="كود الدعوة (اختياري)" value="${X(localStorage.wref||'')}">`:''}
+ <input id="f_phone" inputmode="numeric" placeholder="رقم الموبايل"><input id="f_pin" type="password" inputmode="numeric" placeholder="PIN (٤ إلى ٦ أرقام)">${r?`<input id="f_ref" dir="ltr" placeholder="كود الدعوة (اختياري)" value="${X(localStorage.wref||'')}">`:''}
  <button class="btn" data-a="auth">${r?'إنشاء الحساب':'دخول'}</button>${!r?'<button class="btn ghost" data-a="resetopen">نسيت كلمة السر؟ (عبر التليجرام)</button>':''}`}`
 }
 
@@ -445,7 +458,7 @@ document.onclick=async e=>{try{AC=AC||new(window.AudioContext||window.webkitAudi
   if(a==='resetrequest'){const phone=v('rp_phone');if(!phone)throw new Error('اكتب رقم الموبايل');const r=await api('password/request',{phone});S.rpPhone=phone;S.rpMsg=r.message||'';alert(r.message);return draw(1)}
   if(a==='resetconfirm'){const phone=v('rp_phone'),code=v('rp_code'),pin=v('rp_pin');if(!phone||!code||!pin)throw new Error('اكتب رقم الموبايل والكود وكلمة السر الجديدة');await api('password/confirm',{phone,code,pin});alert('تم تغيير كلمة السر. سجل دخولك بكلمة السر الجديدة.');S.resetMode=0;S.rpMsg='';S.rpPhone='';return draw(1)}
   if(a==='toggleoffer'){await api('admin/cfg',{[d.k]:!!d.v});return poll()}
-  if(a==='auth'){if(NATIVE){S.base=(v('f_srv')||'').trim().replace(/\/+$/,'');localStorage.wbase=S.base}const r=await api(S.mode==='in'?'login':'register',{phone:v('f_phone'),pin:v('f_pin'),name:v('f_name'),role:S.role,car:v('f_car'),plate:v('f_plate'),wallet:v('f_wallet'),ref:v('f_ref')});S.tok=r.token;localStorage.wt=r.token;if(S.mode==='up')localStorage.removeItem('wref');requestOffersNotificationsPermission();requestCurrentLocationOnce();return poll()}
+  if(a==='auth'){const r=await api(S.mode==='in'?'login':'register',{phone:v('f_phone'),pin:v('f_pin'),name:v('f_name'),role:S.role,car:v('f_car'),plate:v('f_plate'),wallet:v('f_wallet'),ref:v('f_ref')});S.tok=r.token;localStorage.wt=r.token;if(S.mode==='up')localStorage.removeItem('wref');requestOffersNotificationsPermission();requestCurrentLocationOnce();return poll()}
   if(a==='tab'){S.tab=d.t;S.hist=null;S.mk='';return poll()}
   if(a==='sel'){S.sel=d.s;S.res=null;S.cn='';S.ck='';draw(1);return upMap()}
   if(a==='mygps'){S.from=null;S.ck='';S.rk='';requestCurrentLocationOnce();draw(1);return upMap()}
@@ -483,7 +496,7 @@ document.onclick=async e=>{try{AC=AC||new(window.AudioContext||window.webkitAudi
   if(a==='gtest'){alert(await gTest(v('c_googleKey')||(S.cfg&&S.cfg.googleKey)));return}
   if(a==='confirm'){const c=ctr();S[S.sel]={lat:c.lat,lng:c.lng,name:(S.cn&&!S.cn.startsWith('جاري'))?S.cn:'موقع على الخريطة'};if(S.sel==='from')S.sel='dest';S.cn='';S.fare=0;S.res=null;S.ck='';S.rk='';draw(1);return upMap()}
   if(a==='docs'){const fl=[1,2,3,4,5,6,7].map(i=>$('#d'+i).files[0]);if(fl.some(x=>!x))return alert('اختار الصور السبع كلها');if(!window.jspdf)return alert('مكتبة PDF لسه ما اتحملتش، جرّب تاني');S.up=1;draw(1);try{await api('docs',{pdf:await buildPdf(fl)});alert('تم رفع المستندات وهتتراجع من الإدارة');S.reup=0}finally{S.up=0}return poll()}
-  if(a==='viewdoc'){const w=window.open('','_blank');const r=await fetch(S.base+'/api/admin/doc/'+d.id,{headers:{Authorization:'Bearer '+S.tok}});if(!r.ok){w&&w.close();return alert('السواق لم يرفع مستندات بعد')}const u=URL.createObjectURL(await r.blob());if(w)w.location.href=u;else window.open(u,'_blank');return}
+  if(a==='viewdoc'){const w=window.open('','_blank');const r=await fetch((S.base||'')+'/api/admin/doc/'+d.id,{headers:{Authorization:'Bearer '+S.tok}});if(!r.ok){w&&w.close();return alert('السواق لم يرفع مستندات بعد')}const u=URL.createObjectURL(await r.blob());if(w)w.location.href=u;else window.open(u,'_blank');return}
   if(a==='search'){const q=v('q');if(!q)return;ensureMap();bp&&await bp;S.res=await search(q);draw(1);if(S.gerr)alert('بحث Google مش شغال: '+S.gerr+'\nبنستخدم بحث بديل أضعف، راجع إعدادات المفتاح.\n(الإدارة: من الإعدادات اضغط اختبار مفتاح Google لمعرفة السبب بالظبط)');return}
   if(a==='go'){await api('trips',{from:S.from||{...here(),name:'موقعي الحالي'},to:S.dest,type:S.ti,fare:S.fare,pay:S.pay});S.dest=null;S.from=null;S.res=null;S.sel='dest';S.fare=0;S.ck='';S.rk=''}
   else if(a==='cfg'){const o={};['commission','minBalance','base','perKm','radius','maxRaise','welcomePct','welcomeTrips','refPct','refTrips','discMax','drefPct','drefTrips','lostWait','driverRegBonus','welcomeCode','adminPin','googleKey','support','payHandle','payName','tiers'].forEach(k=>{const x=v('c_'+k);if(x!==''||['googleKey','support','payHandle','payName','tiers'].includes(k))o[k]=x});const r=await api('admin/cfg',o);if(r&&r.cfg)S.adm.cfg=r.cfg;S.dr={};alert('تم حفظ الإعدادات ✓')}
