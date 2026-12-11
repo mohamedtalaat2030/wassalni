@@ -1,1902 +1,1121 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>وصلني - Wassalni</title>
-<link rel="icon" type="image/png" href="./icon-512.png">
-<link rel="apple-touch-icon" href="./icon-512.png">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<style>
-:root{
-  --bg:#f4f7f5;--card:#ffffff;--ink:#13221d;--mut:#5f726b;
-  --line:#dce6e1;--pri:#0A6B5B;--pri2:#075246;--onpri:#ffffff;
-  --acc:#e39a18;--accbg:#fff6e5;--red:#c92a2a;--radius:16px;
-}
-*{box-sizing:border-box}
-html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
-button,input,select{font-family:inherit;color:inherit}
-button{cursor:pointer;border:0;background:none}
-input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:8px;font-size:14px}
-.wrap{max-width:540px;margin:0 auto;padding:14px 14px 86px}
-body.wide .wrap{max-width:1040px}
-.top{display:flex;align-items:center;gap:8px;margin-bottom:12px;background:var(--card);border:1px solid var(--line);padding:10px 12px;border-radius:14px}
-body:not(.mapon) .top{padding-inline-end:122px}
-.top b{color:var(--pri);font-size:16px}
-.top span{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-.top button{padding:6px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:12px;font-weight:700}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin-bottom:10px}
-.row{display:flex;align-items:center;gap:8px}
-.grow{flex:1;min-width:0}
-.mut{color:var(--mut);font-size:12.5px}
-.center{text-align:center}
-.btn{width:100%;padding:11px 14px;border-radius:12px;background:var(--pri);color:var(--onpri);font-weight:700;font-size:14px;margin-top:6px;transition:background .15s}
-.btn:hover{background:var(--pri2)}
-.btn.sm{width:auto;padding:7px 11px;font-size:12.5px;margin-top:0}
-.btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
-.btn.off{background:#8b9893;color:#fff}
-.tabs{display:flex;gap:6px;margin-bottom:10px}
-.tabs button{flex:1;padding:9px 8px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:13px}
-.tabs button[aria-pressed="true"]{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
-.chip{padding:7px 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12.5px;font-weight:600}
-.chip[aria-pressed="true"]{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
-.av{width:38px;height:38px;border-radius:50%;background:var(--accbg);color:var(--pri);border:1px solid var(--line);display:grid;place-items:center;font-weight:800;flex:none}
-.offer{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
-.pr{font-weight:800;font-size:17px;color:var(--pri)}
-.price{font-weight:800;font-size:24px;color:var(--pri)}
-.warn{background:var(--accbg);border:1px solid #f0d399;border-radius:12px;padding:10px;margin-bottom:10px;font-size:13px}
-.sum{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-.sum div{flex:1;min-width:110px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
-.sum span{display:block;font-size:12px;color:var(--mut)}
-.stars{display:flex;justify-content:center;gap:6px;margin:8px 0}
-.stars button{font-size:34px;color:#9aa5a1;transition:color .15s}
-.stars button.on{color:var(--acc)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
-table{width:100%;border-collapse:collapse;font-size:13px;background:var(--card);border-radius:12px;overflow:hidden}
-th,td{padding:8px;text-align:start;border-bottom:1px solid var(--line)}
-.sc{overflow-x:auto;margin-bottom:14px}
-td button{padding:4px 8px;border-radius:8px;border:1px solid var(--line);margin:1px;font-size:12px;background:var(--bg)}
-.sw-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--bg)}
-.sw-btn{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;background:var(--pri);color:var(--onpri);white-space:nowrap}
-.sw-btn.off{background:var(--mut);color:#fff}
-#mapw{position:relative;display:none}
-body.mapon #mapw{display:block}
-#map{height:44vh;min-height:290px;width:100%;background:#e8f0ed;position:relative;z-index:1}
-#cpin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);pointer-events:none;z-index:500;display:none;line-height:0}
-body.wide #mapw{max-width:1000px;margin:0 auto}
-.lyb{position:absolute;top:10px;right:10px;width:42px;height:42px;border-radius:12px;background:var(--card);box-shadow:0 2px 10px #0004;z-index:1000;font-size:20px;display:grid;place-items:center}
-.lyp{position:absolute;top:58px;right:10px;background:var(--card);border-radius:14px;padding:10px;box-shadow:0 4px 18px #0005;z-index:1000;max-width:260px}
-.lyp[hidden]{display:none}
-.lyp b{display:block;margin:6px 0 4px}
-.tb{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:10px;left:auto !important;inset-inline-start:auto !important;inset-inline-end:auto !important;display:flex;gap:6px;z-index:1500;direction:ltr}
-.tb button{flex:none;width:36px;min-width:36px;height:36px;padding:0;border-radius:999px;background:var(--card);box-shadow:0 2px 8px #0004;border:1px solid var(--line);font-size:13.5px;font-weight:800;line-height:1;display:grid;place-items:center}
-.sp{position:fixed;inset:auto 0 0 0;max-width:480px;margin:0 auto;background:var(--card);border-radius:18px 18px 0 0;box-shadow:0 -6px 30px #0006;z-index:2000;padding:12px}
-.sp[hidden]{display:none}
-.sph{display:flex;align-items:center;justify-content:space-between}
-.spl{overflow:auto;min-height:120px;max-height:40vh;margin:8px 0}
-.spl .msg{white-space:pre-wrap;max-width:90%}
-.fld-box{display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:6px;transition:border-color .15s,box-shadow .15s}
-.fld-box.active{border-color:var(--pri);box-shadow:0 0 0 2px color-mix(in srgb,var(--pri) 22%,transparent)}
-.fld-inp{flex:1;border:0;background:transparent;padding:6px 4px;margin:0;outline:none;font-size:14px;min-width:0}
-.fld-clr{color:var(--mut);font-size:14px;padding:4px 6px}
-.res-list{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden;box-shadow:0 4px 14px #0001}
-.res{display:block;width:100%;text-align:start;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13.5px;background:var(--card)}
-.res:last-child{border-bottom:0}
-.res:hover{background:var(--bg)}
-.chat{max-height:150px;overflow:auto;background:var(--bg);border-radius:12px;padding:8px;margin:8px 0}
-.msg{background:var(--card);border-radius:10px;padding:6px 10px;margin:4px 0;max-width:80%;width:fit-content;font-size:13.5px}
-.msg.me{background:var(--pri);color:var(--onpri);margin-inline-start:auto}
-.pulse{display:flex;align-items:center;gap:10px;color:var(--mut);margin:8px 0;font-size:13px}
-.pulse i{width:12px;height:12px;border-radius:50%;background:var(--pri);animation:p 1.2s infinite;flex:none}
-@keyframes p{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pri) 50%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
-.sup{position:fixed;bottom:16px;inset-inline-start:14px;background:#25D366;color:#fff;border-radius:999px;padding:10px 14px;text-decoration:none;font-weight:700;box-shadow:0 2px 10px #0004;z-index:1000;font-size:13px}
-.brand-logo{width:68px;height:68px;border-radius:18px;object-fit:cover;border:2px solid var(--line);box-shadow:0 4px 14px #0002;margin:0 auto 8px;display:block}
-.st{display:flex;align-items:center;justify-content:center;gap:12px;margin:8px 0}
-.st .price{min-width:96px;text-align:center}
-.modal-bg{position:fixed;inset:0;background:#0007;z-index:2500;display:grid;place-items:center;padding:14px}
-.modal-bg[hidden]{display:none}
-.modal-box{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 12px 36px #0006}
-.q-pills{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
-.q-pill{padding:6px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line);font-size:12px;font-weight:700}
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>وصلني - Wassalni</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root{--bg:#f4f7f6;--card:#fff;--ink:#10231e;--mut:#5e726c;--line:#dce5e2;--pri:#0A6B5B;--onpri:#fff;--acc:#0ea57a;--accbg:#e8f6f1;--red:#c92a2a}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Tahoma,sans-serif;background:var(--bg);color:var(--ink)}
+    button,input,select{font-family:inherit}
+    button{cursor:pointer;border:0;background:none;color:inherit}
+    input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);margin-bottom:8px;font-size:14px}
+    .wrap{max-width:520px;margin:0 auto;padding:12px 12px 84px}
+    body.wide .wrap{max-width:1040px}
+    .top{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+    body:not(.mapon) .top{padding-inline-end:126px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+    .row{display:flex;align-items:center;gap:8px}
+    .grow{flex:1;min-width:0}
+    .mut{color:var(--mut);font-size:13px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:10px 14px;border-radius:12px;background:var(--pri);color:var(--onpri);font-weight:700;font-size:14px;margin-top:6px}
+    .btn.sm{width:auto;padding:7px 11px;font-size:12px;margin-top:0}
+    .btn.off{background:var(--mut)}
+    .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+    .tabs{display:flex;gap:6px;margin-bottom:10px}
+    .tabs button{flex:1;padding:9px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:13px}
+    .tabs button[aria-pressed="true"]{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
+    .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+    .chip{padding:6px 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12px}
+    .chip[aria-pressed="true"],.chip.on{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
+    .offer{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px;margin-bottom:8px}
+    .av{width:38px;height:38px;border-radius:999px;background:var(--accbg);color:var(--pri);font-weight:800;display:grid;place-items:center;flex:none}
+    .pr{font-weight:800;font-size:17px;color:var(--pri)}
+    .price{font-weight:800;font-size:22px;color:var(--pri)}
+    .warn{background:var(--accbg);border-radius:12px;padding:10px;margin-bottom:10px;font-size:13px}
+    .sum{display:flex;gap:8px;margin-bottom:10px}
+    .sum div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+    .sum span{display:block;font-size:12px;color:var(--mut)}
+    .stars{display:flex;justify-content:center;gap:6px;margin:8px 0}
+    .stars button{font-size:32px;color:#9aa5a1}
+    .stars button.on{color:#f59f00}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+    .sw-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--bg)}
+    .sw-btn{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;background:var(--pri);color:var(--onpri);white-space:nowrap}
+    .sw-btn.off{background:var(--mut);color:#fff}
+    #mapw{position:relative;display:none;margin-bottom:10px}
+    body.mapon #mapw{display:block}
+    #map{height:40vh;min-height:260px;width:100%;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#e8f0ed;position:relative;z-index:1}
+    #cpin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);pointer-events:none;z-index:500;display:none;line-height:0}
+    .lyb{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:12px;background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,.2);z-index:1000;font-size:18px}
+    .lyp{position:absolute;top:56px;right:10px;background:var(--card);border-radius:14px;padding:10px;box-shadow:0 4px 18px rgba(0,0,0,.25);z-index:1000;max-width:250px}
+    .lyp[hidden]{display:none}
+    /* Fixed top-right toolbar independent of RTL/LTR */
+    #tb{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:10px;left:auto;direction:ltr;display:flex;gap:6px;z-index:2500}
+    #tb button{min-width:36px;height:36px;padding:0 8px;border-radius:999px;background:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.2);border:1px solid var(--line);font-size:13px;font-weight:800;line-height:1}
+    .fld-box{display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:6px}
+    .fld-box.active{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri)}
+    .fld-inp{flex:1;border:0;background:transparent;padding:6px 4px;margin:0;outline:none;font-size:14px;min-width:0}
+    .fld-clr{color:var(--mut);font-size:14px;padding:4px 6px}
+    .res-list{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}
+    .res{display:block;width:100%;text-align:start;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
+    .res:last-child{border-bottom:0}
+    .chat{max-height:150px;overflow:auto;background:var(--bg);border-radius:12px;padding:8px;margin:8px 0}
+    .msg{background:var(--card);border-radius:10px;padding:6px 10px;margin:4px 0;max-width:80%;width:fit-content;font-size:13px}
+    .msg.me{background:var(--pri);color:var(--onpri);margin-inline-start:auto}
+    .pulse{display:flex;align-items:center;gap:10px;color:var(--mut);margin:8px 0;font-size:13px}
+    .pulse i{width:11px;height:11px;border-radius:50%;background:var(--pri)}
+    .brand-logo{width:68px;height:68px;border-radius:18px;object-fit:cover;border:2px solid var(--line);margin:0 auto 8px;display:block}
+    .modal-backdrop{position:fixed;inset:0;background:rgba(10,25,20,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:3500}
+    .modal-backdrop.open{display:flex}
+    .modal-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.3)}
+    .center{text-align:center}
+    .st{display:flex;align-items:center;justify-content:center;gap:14px;margin:10px 0}
+    .st .btn.sm{font-size:18px;padding:6px 14px}
+    .sup{position:fixed;bottom:16px;inset-inline-start:14px;background:#25D366;color:#fff;border-radius:999px;padding:10px 14px;text-decoration:none;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.25);z-index:1200;font-size:13px}
+  </style>
 </head>
 <body>
-<div id="tb" class="tb"></div>
-<div id="mapw">
-  <div id="map"></div>
-  <div id="cpin"></div>
-  <button class="lyb" data-a="lyt" aria-label="Layers">🗺️</button>
-  <div id="lyp" class="lyp" hidden></div>
-</div>
-<div class="wrap"><div id="v"></div></div>
-<div id="sp" class="sp" hidden></div>
-<div id="txModal" class="modal-bg" hidden></div>
-
-<script>
-const $ = s => document.querySelector(s);
-const X = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-
-const S = {
-  lang: (() => { try { return localStorage.wlang === 'en' ? 'en' : 'ar'; } catch { return 'ar'; } })(),
-  tok: (() => { try { return localStorage.wt || ''; } catch { return ''; } })(),
-  base: '',
-  me: null,
-  cfg: {},
-  trip: null,
-  near: [],
-  open: { list: [], total: 0 },
-  hist: null,
-  promos: [],
-  ref: null,
-  bonus: null,
-  pays: [],
-  inbox: [],
-  lostl: [],
-  adm: null,
-  dloc: null,
-  dhd: 0,
-  loc: null,
-  hd: 0,
-  gps: 0,
-  tab: 'home',
-  mode: 'in',
-  role: 'passenger',
-  ti: 0,
-  pay: 'cash',
-  fare: 0,
-  sel: 'dest',
-  from: null,
-  dest: null,
-  fromText: '',
-  destText: '',
-  res: null,
-  resFor: null,
-  searching: false,
-  cn: '',
-  ck: '',
-  rk: '',
-  rtt: 0,
-  at: 'main',
-  dv: 'd',
-  df: 'all',
-  pf: 'all',
-  dq: '',
-  dr: {},
-  rs: null,
-  paying: 0,
-  reup: 0,
-  up: 0,
-  sc: 0,
-  voice: (() => { try { return localStorage.wvoice !== '0'; } catch { return true; } })(),
-  tx: null
-};
-
-const I18N = {
-  ar: {
-    brand: 'وصلني - Wassalni',
-    logout: 'خروج',
-    loginTitle: 'تسجيل الدخول',
-    signupTitle: 'إنشاء حساب جديد',
-    loginBtn: 'دخول',
-    signupBtn: 'تسجيل الحساب',
-    toSignup: 'معندكش حساب؟ سجل دلوقتي',
-    toLogin: 'عندك حساب بالفعل؟ سجل دخول',
-    passenger: 'راكب',
-    driver: 'سائق',
-    phonePh: 'رقم الموبايل (مثال 01012345678)',
-    pinPh: 'كلمة المرور (PIN من 4 إلى 6 أرقام)',
-    namePh: 'الاسم الكامل',
-    carPh: 'نوع وموديل السيارة (مثال: هيونداي إلنترا 2022)',
-    platePh: 'رقم اللوحة',
-    walletPh: 'محفظة إنستا باي أو رقم التحويل (اختياري)',
-    refPh: 'كود الدعوة (اختياري)',
-    forgotPin: 'نسيت كلمة السر؟ استعادة عبر التليجرام',
-    sendCode: 'إرسال كود الاستعادة',
-    confirmReset: 'تأكيد وتغيير كلمة السر',
-    back: 'رجوع',
-    newCodePh: 'كود الاستعادة (6 أرقام)',
-    newPinPh: 'كلمة السر الجديدة (4 إلى 6 أرقام)',
-    regDone: 'تم إنشاء حسابك بنجاح!',
-    newTrip: 'رحلة جديدة',
-    orders: 'الطلبات',
-    myTrips: 'رحلاتي',
-    discounts: 'الخصومات',
-    bonus: 'البونص',
-    walletTitle: 'محفظة وصلني',
-    walletSub: 'رصيد متاح للدفع الإلكتروني داخل التطبيق',
-    egp: 'ج.م',
-    km: 'كم',
-    min: 'دقيقة',
-    fromPh: 'نقطة الانطلاق (عربي أو إنجليزي)',
-    destPh: 'إلى أين تتجه؟ (عربي أو إنجليزي)',
-    myGps: 'موقعي',
-    searching: 'جاري البحث...',
-    noRes: 'لا توجد نتائج مطابقة',
-    estFare: 'السعر التقديري للرحلة',
-    routeInfo: 'مسار الرحلة والمسافة والوقت',
-    requestTrip: 'اطلب الرحلة الآن',
-    cancelOrder: 'إلغاء الطلب',
-    sendRating: 'إرسال التقييم',
-    ratingDone: 'شكرًا لتقييمك!',
-    rateDriver: 'قيّم رحلتك مع',
-    cash: 'كاش',
-    instapay: 'إنستا باي',
-    wallet: 'محفظة وصلني',
-    openNav: 'فتح الملاحة على الخريطة',
-    startOnline: 'ابدأ استقبال الطلبات',
-    stopOnline: 'إيقاف استقبال الطلبات',
-    mapType: 'نوع الخريطة',
-    mapAuto: 'شوارع',
-    mapSat: 'قمر صناعي',
-    mapTer: 'تضاريس',
-    mapHyb: 'هجين',
-    supportBot: 'الدعم الفني',
-    supportPh: 'اكتب رسالتك...',
-    send: 'إرسال',
-    close: 'إغلاق',
-    confirm: 'تأكيد',
-    cancel: 'إلغاء'
-  },
-  en: {
-    brand: 'Wassalni',
-    logout: 'Logout',
-    loginTitle: 'Sign In',
-    signupTitle: 'Create Account',
-    loginBtn: 'Sign In',
-    signupBtn: 'Create Account',
-    toSignup: 'New here? Create an account',
-    toLogin: 'Already have an account? Sign in',
-    passenger: 'Passenger',
-    driver: 'Driver',
-    phonePh: 'Mobile number (e.g. 01012345678)',
-    pinPh: 'PIN code (4 to 6 digits)',
-    namePh: 'Full name',
-    carPh: 'Car model & year (e.g. Hyundai Elantra 2022)',
-    platePh: 'Plate number',
-    walletPh: 'InstaPay or wallet handle (optional)',
-    refPh: 'Referral code (optional)',
-    forgotPin: 'Forgot PIN? Recover via Telegram',
-    sendCode: 'Send Recovery Code',
-    confirmReset: 'Confirm & Reset PIN',
-    back: 'Back',
-    newCodePh: '6-digit recovery code',
-    newPinPh: 'New PIN (4 to 6 digits)',
-    regDone: 'Your account has been created!',
-    newTrip: 'New Trip',
-    orders: 'Requests',
-    myTrips: 'My Trips',
-    discounts: 'Discounts',
-    bonus: 'Bonus',
-    walletTitle: 'Wassalni Wallet',
-    walletSub: 'Available balance for in-app wallet payment',
-    egp: 'EGP',
-    km: 'km',
-    min: 'min',
-    fromPh: 'Pickup point (Arabic or English)',
-    destPh: 'Where to? (Arabic or English)',
-    myGps: 'My GPS',
-    searching: 'Searching...',
-    noRes: 'No matching places found',
-    estFare: 'Estimated Trip Fare',
-    routeInfo: 'Route Distance & Duration',
-    requestTrip: 'Request Trip Now',
-    cancelOrder: 'Cancel Request',
-    sendRating: 'Submit Rating',
-    ratingDone: 'Thank you for your rating!',
-    rateDriver: 'Rate your trip with',
-    cash: 'Cash',
-    instapay: 'InstaPay',
-    wallet: 'Wallet',
-    openNav: 'Open Turn-by-Turn Navigation',
-    startOnline: 'Go Online',
-    stopOnline: 'Go Offline',
-    mapType: 'Map Layer',
-    mapAuto: 'Streets',
-    mapSat: 'Satellite',
-    mapTer: 'Terrain',
-    mapHyb: 'Hybrid',
-    supportBot: 'Support',
-    supportPh: 'Type your message...',
-    send: 'Send',
-    close: 'Close',
-    confirm: 'Confirm',
-    cancel: 'Cancel'
-  }
-};
-
-const T = k => (I18N[S.lang] || I18N.ar)[k] || k;
-const N = v => {
-  const num = Number(v);
-  if (!Number.isFinite(num)) return String(v ?? '');
-  return num.toLocaleString(S.lang === 'en' ? 'en-US' : 'ar-EG', { maximumFractionDigits: 2 });
-};
-const fmtDate = ts => new Date(ts || Date.now()).toLocaleDateString(S.lang === 'en' ? 'en-US' : 'ar-EG');
-const fmtDateTime = ts => new Date(ts || Date.now()).toLocaleString(S.lang === 'en' ? 'en-US' : 'ar-EG');
-
-function applyLangDir() {
-  const isEn = S.lang === 'en';
-  document.documentElement.lang = isEn ? 'en' : 'ar';
-  document.documentElement.dir = isEn ? 'ltr' : 'rtl';
-  document.body.dir = isEn ? 'ltr' : 'rtl';
-}
-
-const ST_MAP = {
-  ar: { open: 'بندور على عروض', accepted: 'السواق جاي لك', arrived: 'السواق وصل', started: 'الرحلة جارية', completed: 'وصلت بالسلامة', cancelled: 'اتلغت' },
-  en: { open: 'Looking for offers', accepted: 'Driver is on the way', arrived: 'Driver has arrived', started: 'Trip in progress', completed: 'You arrived safely', cancelled: 'Cancelled' }
-};
-const ST_TXT = k => (ST_MAP[S.lang] || ST_MAP.ar)[k] || k;
-
-async function api(p, b) {
-  const r = await fetch((S.base || '') + '/api/' + p, {
-    method: b ? 'POST' : 'GET',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.tok },
-    body: b ? JSON.stringify(b) : undefined
-  });
-  const j = await r.json();
-  if (!r.ok) {
-    const e = new Error(j.error || (S.lang === 'en' ? 'Request failed' : 'حدث خطأ'));
-    e.code = r.status;
-    throw e;
-  }
-  return j;
-}
-
-const av = n => `<div class="av">${X((String(n || '?')[0] || '?').toUpperCase())}</div>`;
-const btn = (a, d, t, c = 'btn sm') => `<button class="${c}" data-a="${X(a)}" data-b='${X(JSON.stringify(d || {}))}'>${t}</button>`;
-const FB = { lat: 30.0444, lng: 31.2357 };
-const here = () => S.loc || FB;
-
-const brg = (a, b) => {
-  const r = x => x * Math.PI / 180;
-  const y = Math.sin(r(b.lng - a.lng)) * Math.cos(r(b.lat));
-  const x = Math.cos(r(a.lat)) * Math.sin(r(b.lat)) - Math.sin(r(a.lat)) * Math.cos(r(b.lat)) * Math.cos(r(b.lng - a.lng));
-  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-};
-
-const km_ = (a, b) => {
-  if (!a || !b) return 0;
-  const r = x => x * Math.PI / 180;
-  const q = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
-  return +(12742 * Math.asin(Math.sqrt(q)) * 1.3).toFixed(1);
-};
-
-function computeFareByRoute(cfg, km, mins, typeMult) {
-  const c = cfg || {};
-  const base = Number.isFinite(+c.base) && +c.base >= 0 ? +c.base : 12;
-  const rawPerKm = c.perKm === '' || c.perKm === null || c.perKm === undefined ? NaN : +c.perKm;
-  const hasPerKm = Number.isFinite(rawPerKm) && rawPerKm > 0;
-  const effectivePerKm = hasPerKm ? rawPerKm : 5.5;
-  const estMins = Number.isFinite(+mins) && +mins > 0 ? +mins : Math.max(1, Math.round((km || 0) * 2.5));
-  const perMin = hasPerKm ? 0 : 0.85;
-  const raw = (base + (km || 0) * effectivePerKm + estMins * perMin) * (typeMult || 1);
-  return Math.max(10, Math.round(raw / 5) * 5);
-}
-
-let geoWatchStarted = false, locPrompted = false, micPrompted = false, permBusy = false;
-function onGeoPosition(p) {
-  const n = { lat: p.coords.latitude, lng: p.coords.longitude }, hd = p.coords.heading;
-  if (hd != null && !isNaN(hd)) S.hd = hd;
-  else if (S.loc && km_(S.loc, n) > 0.012) S.hd = brg(S.loc, n);
-  S.loc = n;
-  S.gps = 1;
-  if (typeof upMap === 'function') upMap();
-}
-function startGeoWatch() {
-  if (!navigator.geolocation || geoWatchStarted) return;
-  geoWatchStarted = true;
-  navigator.geolocation.watchPosition(onGeoPosition, () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
-}
-function requestLocationNow() {
-  if (!navigator.geolocation) return;
-  startGeoWatch();
-  if (locPrompted) return;
-  locPrompted = true;
-  navigator.geolocation.getCurrentPosition(p => onGeoPosition(p), () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
-}
-async function requestOffersAndDiscountsNotificationPermission() {
-  try {
-    const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
-    if (LN && LN.requestPermissions) await LN.requestPermissions();
-  } catch {}
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'default') {
-    try { await Notification.requestPermission(); } catch {}
-  }
-}
-async function requestMicrophonePermission(force) {
-  if (micPrompted && !force) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-  micPrompted = true;
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    S.micOk = true;
-    stream.getTracks().forEach(tr => tr.stop());
-  } catch {}
-}
-async function requestPermissionsSequentiallyOnTap() {
-  if (permBusy) return;
-  permBusy = true;
-  try {
-    if (!S.gps) { requestLocationNow(); return; }
-    if (!S.micOk && !micPrompted) { await requestMicrophonePermission(false); return; }
-    if ('Notification' in window && Notification.permission === 'default') await requestOffersAndDiscountsNotificationPermission();
-  } finally { permBusy = false; }
-}
-async function requestFirstLaunchPermissions() {
-  const seenFirst = localStorage.getItem('w_first_open_done') === '1';
-  if (!seenFirst) {
-    try { localStorage.setItem('w_first_open_done', '1'); } catch {}
-    requestLocationNow();
-  } else startGeoWatch();
-}
-
-let lastN = {};
-async function poll() {
-  if (!S.tok) { draw(); return; }
-  try {
-    const m = await api('me');
-    S.me = m.user;
-    notify(m);
-    S.trip = m.trip;
-    S.cfg = m.cfg || S.cfg;
-    S.dloc = m.dloc;
-    S.dhd = m.dloc ? m.dloc.hd : 0;
-    S.pays = m.pays || [];
-    S.promos = m.promos || [];
-    S.ref = m.ref;
-    S.bonus = m.bonus;
-    S.inbox = m.inbox || [];
-    S.lostl = m.lostl || [];
-    S.seenIn = S.seenIn || new Set();
-    for (const x of S.inbox) {
-      if (!S.seenIn.has(x.id)) {
-        S.seenIn.add(x.id);
-        ping(x.text.replace(/[🎁🚨✅❌⚠️💬🎉]/gu, ''), x.kind === 'urgent' ? 'alert' : 'ok');
-      }
-    }
-    const r = S.me.role;
-    if (r === 'driver') {
-      S.open = await api('open');
-      const ln = S.open.list.length;
-      if (S.lo !== undefined && ln > S.lo) ping(S.lang === 'en' ? 'New trip request nearby' : 'طلب رحلة جديد قريب منك', 'alert');
-      S.lo = ln;
-      const pa = S.pays.filter(p => p.status === 'approved').length;
-      if (S.pa !== undefined && pa > S.pa) ping(S.lang === 'en' ? 'Debt payment approved' : 'تم اعتماد سداد المديونية وتحديث رصيدك', 'ok');
-      S.pa = pa;
-      if (S.loc) api('loc', { ...S.loc, hd: S.hd || 0 }).catch(() => {});
-    }
-    if (r === 'passenger') S.near = (!S.trip || S.trip.status === 'open') && S.tab !== 'hist' ? await api('nearby', S.from || here()) : [];
-    if (r !== 'admin' && S.tab === 'hist') S.hist = await api('history');
-    if (r === 'admin') {
-      S.adm = await api('admin');
-      const un = S.adm.notes.filter(x => !x.read);
-      if (S.nu !== undefined && un.length > S.nu) ping(un[0].text, 'alert');
-      S.nu = un.length;
-    }
-  } catch (e) {
-    if (e.code === 401) { S.tok = ''; S.me = null; try { localStorage.wt = ''; } catch {} }
-  }
-  draw();
-  upMap();
-}
-
-function draw(f) {
-  applyLangDir();
-  const m = S.me;
-  tbDraw();
-  document.body.classList.toggle('wide', !!m && m.role === 'admin');
-  const h = !S.tok || !m ? login() : head() + ({ passenger: pax, driver: drv, admin: adm }[m.role] || pax)();
-  const a = document.activeElement;
-  const k = a && a.id && a.tagName === 'INPUT' && a.type !== 'file' ? { id: a.id, v: a.value, s: a.selectionStart } : null;
-  if (!f && (h === S.last || [...document.querySelectorAll('input[type=file]')].some(i => i.files.length))) return;
-  S.last = h;
-  $('#v').innerHTML = h;
-  if (k) {
-    const e = document.getElementById(k.id);
-    if (e) {
-      e.value = k.v;
-      e.focus();
-      try { e.setSelectionRange(k.s, k.s); } catch {}
-    }
-  }
-  const ch = $('.chat');
-  if (ch) ch.scrollTop = ch.scrollHeight;
-  renderTxModal();
-}
-
-function openTxModal(cfgObj) {
-  S.tx = cfgObj;
-  renderTxModal();
-}
-
-function closeTxModal() {
-  S.tx = null;
-  renderTxModal();
-}
-
-function renderTxModal() {
-  const box = $('#txModal');
-  if (!box) return;
-  const tx = S.tx;
-  if (!tx) { box.hidden = true; box.innerHTML = ''; return; }
-  box.hidden = false;
-  const curVal = Number(tx.amount || 0);
-  const presets = tx.isPromo ? [10, 20, 30, 50] : [25, 50, 100, 200];
-  const afterBal = tx.isPromo ? null : (Number(tx.currentBalance || 0) + (tx.deltaSign || 1) * (Number.isFinite(curVal) ? curVal : 0));
-
-  box.innerHTML = `<div class="modal-box">
-    <div class="row" style="margin-bottom:8px">
-      <div class="grow">
-        <b style="font-size:16px">${X(tx.title)}</b>
-        <div class="mut">${X(tx.subtitle || '')}</div>
-      </div>
-      <button data-a="txclose" style="font-size:18px;padding:4px 8px">✕</button>
+  <div id="tb"></div>
+  <div class="wrap">
+    <div id="mapw">
+      <div id="map"></div>
+      <div id="cpin"></div>
+      <button class="lyb" data-a="lyt" title="Layers">🗺️</button>
+      <div id="lyp" class="lyp" hidden></div>
     </div>
-    ${tx.isPromo ? `
-      <label class="mut">${S.lang === 'en' ? 'Discount Percentage (%)' : 'نسبة الخصم (%)'}</label>
-      <input id="tx_pct" type="number" min="1" max="100" value="${X(tx.pct || 20)}">
-      <div class="q-pills">${presets.map(p => `<button class="q-pill" data-a="txpreset" data-b='{"field":"pct","val":${p}}'>${p}%</button>`).join('')}</div>
-      <label class="mut">${S.lang === 'en' ? 'Number of Trips' : 'عدد الرحلات'}</label>
-      <input id="tx_trips" type="number" min="1" max="100" value="${X(tx.trips || 3)}">
-      <label class="mut">${S.lang === 'en' ? 'Discount Note' : 'ملاحظة الخصم'}</label>
-      <input id="tx_note" value="${X(tx.note || (S.lang === 'en' ? 'Special Admin Discount' : 'خصم خاص من الإدارة'))}">
-    ` : `
-      <label class="mut">${S.lang === 'en' ? 'Amount (EGP)' : 'المبلغ (ج.م)'}</label>
-      <input id="tx_amt" type="number" min="1" max="100000" step="0.5" value="${X(tx.amount || '')}" placeholder="${S.lang === 'en' ? 'Enter amount' : 'أدخل المبلغ'}">
-      <div class="q-pills">${presets.map(p => `<button class="q-pill" data-a="txpreset" data-b='{"field":"amt","val":${p}}'>+${N(p)}</button>`).join('')}</div>
-      <label class="mut">${S.lang === 'en' ? 'Reference / Note (optional)' : 'مرجع أو ملاحظة (اختياري)'}</label>
-      <input id="tx_note" value="${X(tx.note || '')}" placeholder="${S.lang === 'en' ? 'Optional note' : 'ملاحظة اختيارية'}">
-      <div class="warn" style="margin-top:6px">
-        <div>${S.lang === 'en' ? 'Current Balance' : 'الرصيد الحالي'}: <b>${N(tx.currentBalance || 0)} ${T('egp')}</b></div>
-        <div>${S.lang === 'en' ? 'Estimated After Transfer' : 'الرصيد المتوقع بعد التحويل'}: <b style="color:var(--pri)">${N(afterBal)} ${T('egp')}</b></div>
-      </div>
-    `}
-    <div class="row" style="margin-top:10px">
-      <button class="btn ghost" data-a="txclose" style="margin-top:0">${T('cancel')}</button>
-      <button class="btn" data-a="txconfirm" style="margin-top:0">${T('confirm')}</button>
-    </div>
-  </div>`;
-}
+    <div id="v"></div>
+  </div>
 
-const inboxBar = () => {
-  const L = S.inbox || [];
-  return L.length ? L.map(m => `<div class="warn"${m.kind === 'urgent' ? ' style="border-color:var(--red)"' : ''}>${X(m.text)}</div>`).join('') + btn('inboxread', {}, S.lang === 'en' ? 'OK' : 'حسنًا', 'btn sm') : '';
-};
-
-const lostBar = () => (S.lostl || []).map(x => `<div class="card" style="border-color:var(--red)">
-  <b>${S.lang === 'en' ? '🚨 Lost Item Alert from' : '🚨 رسالة هامة من الراكب'} ${X(x.pname)}</b>
-  <div class="mut" style="margin:4px 0">${S.lang === 'en' ? 'Lost an item on trip to' : 'فقد شيئًا في رحلة إلى'} ${X(x.to)}.</div>
-  <a class="btn sm" data-call="${X(x.id)}" href="tel:${X(x.pphone)}">📞 ${S.lang === 'en' ? 'Call Passenger' : 'اتصال بالراكب'}</a>
-  ${chat(x, 'd', 'lm' + x.id)}
-  ${btn('lostclose', { tid: x.id }, S.lang === 'en' ? 'Delivered / Nothing Found' : 'تم التسليم أو مفيش حاجة', 'btn sm')}
-</div>`).join('');
-
-const head = () => `<div class="top"><b>${T('brand')}</b><span>${X(S.me.name)}</span><button data-a="logout">${T('logout')}</button></div>` + inboxBar() + (S.me.role === 'driver' ? lostBar() : '');
-
-function login() {
-  const r = S.mode === 'up';
-  const botUser = (S.cfg && S.cfg.tgBotUsername) || 'wassalni2030_bot';
-  const botLink = 'https://t.me/' + botUser;
-  if (S.resetMode) {
-    return `<div class="card">
-      <img class="brand-logo" src="./icon-512.png" alt="${T('brand')}">
-      <h2 class="center" style="margin:4px 0 8px">${T('forgotPin')}</h2>
-      <div class="mut center" style="margin-bottom:10px">${S.lang === 'en' ? 'Open Telegram bot' : 'افتح بوت التليجرام'} <a href="${X(botLink)}" target="_blank" rel="noopener">@${X(botUser)}</a> ${S.lang === 'en' ? 'and send your phone number first.' : 'وأرسل رقمك أولًا.'}</div>
-      <input id="rp_phone" value="${X(S.rpPhone || '')}" placeholder="${T('phonePh')}">
-      <button class="btn" data-a="resetrequest">${T('sendCode')}</button>
-      <input id="rp_code" placeholder="${T('newCodePh')}" style="margin-top:10px">
-      <input id="rp_pin" type="password" placeholder="${T('newPinPh')}">
-      <button class="btn" data-a="resetconfirm">${T('confirmReset')}</button>
-      <button class="btn ghost" data-a="resetback">${T('back')}</button>
-    </div>`;
-  }
-  return `<div class="card">
-    <img class="brand-logo" src="./icon-512.png" alt="${T('brand')}">
-    <h2 class="center" style="margin:4px 0 12px">${r ? T('signupTitle') : T('loginTitle')}</h2>
-    ${r ? `<div class="tabs">
-      <button data-a="role" data-b='{"r":"passenger"}' aria-pressed="${S.role === 'passenger'}">${T('passenger')}</button>
-      <button data-a="role" data-b='{"r":"driver"}' aria-pressed="${S.role === 'driver'}">${T('driver')}</button>
-    </div>
-    <input id="f_name" placeholder="${T('namePh')}">` : ''}
-    <input id="f_phone" placeholder="${T('phonePh')}">
-    <input id="f_pin" type="password" placeholder="${T('pinPh')}">
-    ${r && S.role === 'driver' ? `
-      <input id="f_car" placeholder="${T('carPh')}">
-      <input id="f_plate" placeholder="${T('platePh')}">
-      <input id="f_wallet" placeholder="${T('walletPh')}">
-    ` : ''}
-    ${r ? `<input id="f_ref" value="${X(localStorage.wref || '')}" placeholder="${T('refPh')}">` : ''}
-    <button class="btn" data-a="auth">${r ? T('signupBtn') : T('loginBtn')}</button>
-    <button class="btn ghost" data-a="mode" data-b='{"m":"${r ? 'in' : 'up'}"}'>${r ? T('toLogin') : T('toSignup')}</button>
-    ${!r ? `<button class="btn ghost" data-a="resetopen">${T('forgotPin')}</button>` : ''}
-  </div>`;
-}
-
-const TIPS_AR = ['بنبحث عن أقرب سواق ليك...', 'السواقين القريبين منك وصلهم طلبك', 'غالبًا السواق هيوصلك خلال ٥ دقايق', 'جهّز نفسك عند مكان الالتقاء'];
-const TIPS_EN = ['Searching for nearby drivers...', 'Nearby drivers received your request', 'A driver usually arrives in ~5 minutes', 'Get ready at your pickup point'];
-
-const sup = () => {
-  const n = S.cfg && S.cfg.support;
-  if (!S.me || S.me.role === 'admin') return '';
-  const txt = encodeURIComponent((S.lang === 'en' ? 'Need help in Wassalni - ' : 'أحتاج مساعدة في وصلني - ') + S.me.name + ' - ' + S.me.phone);
-  return n
-    ? `<a class="sup" target="_blank" rel="noopener" href="https://wa.me/${X(n)}?text=${txt}">💬 ${T('supportBot')}</a>`
-    : `<button class="sup" data-a="nosup">💬 ${T('supportBot')}</button>`;
-};
-
-const chat = (t, w, idp) => {
-  const I = idp || 'cm';
-  const ph = S.lang === 'en' ? (w === 'p' ? 'Message driver' : 'Message passenger') : ('ابعت رسالة لـ' + (w === 'p' ? 'السواق' : 'الراكب'));
-  return `<div class="chat">${(t.msgs || []).slice(-30).map(m => `<div class="msg ${m.f === (S.me.role === 'driver' ? 'd' : 'p') ? 'me' : ''}">${X(m.t)}</div>`).join('') || `<div class="mut">${X(ph)}</div>`}</div>
-  <div class="row"><input id="${X(I)}" placeholder="${X(ph)}" style="margin:0">${btn('msg', { tid: t.id, i: I, k: 'txt' }, T('send'))}</div>`;
-};
-
-const TPOS_AR = ['راضٍ جداً عن الخدمة', 'محترم ومؤدب', 'قيادة آمنة', 'العربية نظيفة', 'ملتزم بالمواعيد', 'يعرف الطريق كويس', 'ودود ومساعد'];
-const TNEG_AR = ['غير راضٍ عن الخدمة', 'قيادة متهورة', 'اتأخر عن الموعد', 'العربية مش نظيفة', 'سلوك غير لائق', 'غيّر الطريق', 'سرعة عالية'];
-const TPOS_EN = ['Very satisfied', 'Polite & respectful', 'Safe driving', 'Clean car', 'On time', 'Knows the route', 'Helpful'];
-const TNEG_EN = ['Not satisfied', 'Reckless driving', 'Late arrival', 'Unclean car', 'Rude behavior', 'Wrong route', 'High speed'];
-
-const ratingUI = t => {
-  const rs = S.rs && S.rs.tid === t.id ? S.rs : { n: 0, t: [] };
-  const pos = S.lang === 'en' ? TPOS_EN : TPOS_AR;
-  const neg = S.lang === 'en' ? TNEG_EN : TNEG_AR;
-  return `<div class="stars">${[1, 2, 3, 4, 5].map(i => `<button class="${rs.n >= i ? 'on' : ''}" data-a="rstar" data-b='{"tid":"${X(t.id)}","n":${i}}'>★</button>`).join('')}</div>`
-    + (rs.n ? `<div class="mut">${S.lang === 'en' ? 'Select tags (optional)' : 'اختار كلمات تعبر عن تجربتك (اختياري)'}</div>
-      <div class="chips" style="flex-wrap:wrap;justify-content:center">${(rs.n >= 4 ? pos : neg).map(w => `<button class="chip" aria-pressed="${rs.t.includes(w)}" data-a="rtag" data-b='{"w":${JSON.stringify(w)}}'>${X(w)}</button>`).join('')}</div>
-      ${btn('rate', { tid: t.id, stars: rs.n, tags: rs.t }, T('sendRating'), 'btn')}` : '');
-};
-
-const PAY = p => p === 'instapay' ? '📲 ' + T('instapay') : p === 'wallet' ? '💳 ' + T('wallet') : '💵 ' + T('cash');
-const discEst = (g, p) => p ? Math.min((S.cfg && S.cfg.discMax) || 0, Math.round(g * p / 100)) : 0;
-const bestPromo = () => (S.promos || []).slice().sort((a, b) => b.pct - a.pct)[0];
-
-const promoBar = () => {
-  const p = bestPromo(), c = S.cfg || {};
-  if (c.promosEnabled === false) return '';
-  return (p ? `<div class="warn">🎁 ${S.lang === 'en'
-    ? `Discount ${N(p.pct)}% on ${N(p.left)} trips${c.discMax ? ` (up to ${N(c.discMax)} ${T('egp')} per trip)` : ''}`
-    : `${p.type === 'welcome' ? 'هدية التسجيل (كود ' + X(c.welcomeCode || '') + '): ' : ''}عندك خصم ${N(p.pct)}٪ على ${N(p.left)} رحلة${c.discMax ? ' (حتى ' + N(c.discMax) + ' ج.م للرحلة)' : ''}`
-  }</div>` : '')
-  + (c.refPct > 0 && c.refEnabled !== false ? `<div class="row" style="margin:6px 0">
-    <span class="mut grow">🎁 ${S.lang === 'en' ? `Invite friends & get ${N(c.refPct)}% off ${N(c.refTrips)} trips` : `ادعُ أصحابك واكسب خصم ${N(c.refPct)}٪ على ${N(c.refTrips)} رحلات`}</span>
-    ${btn('tab', { t: 'promo' }, S.lang === 'en' ? 'Invite' : 'ادعُ دلوقتي', 'btn sm')}
-  </div>` : '');
-};
-
-const order = t => {
-  const g = t.price || t.fare;
-  const pc = t.promo ? t.promo.pct : t.promoPct || 0;
-  const ds = t.status === 'completed' && t.disc != null ? t.disc : discEst(g, pc);
-  const wp = Number(t.walletPaid || 0);
-  const cr = Number(t.cashRemainder || 0);
-  const mins = t.mins || Math.max(1, Math.round((t.km || 0) * 2.5));
-  return `<div class="card">
-    <div class="mut">${S.lang === 'en' ? 'Trip Details' : 'تفاصيل الرحلة'}</div>
-    <div>📍 ${X(t.fromName || (S.lang === 'en' ? 'Pickup location' : 'موقع الراكب'))}</div>
-    <div>🏁 ${X(t.to)}</div>
-    <div class="mut" style="margin-top:4px">${N(t.km)} ${T('km')} · ~${N(mins)} ${T('min')} · ${X(t.type)} · <b>${N(g)} ${T('egp')}</b> · ${PAY(t.pay)}</div>
-    ${ds ? `<div class="mut">🎁 ${S.lang === 'en' ? `Discount ${N(pc)}%: -${N(ds)} ${T('egp')} · Net ${N(g - ds)} ${T('egp')}` : `خصم ${N(pc)}٪: -${N(ds)} ج.م · الصافي ${N(g - ds)} ج.م`}</div>` : ''}
-    ${t.pay === 'wallet' && (wp > 0 || cr > 0) ? `<div class="mut">💳 ${S.lang === 'en' ? `From Wallet: ${N(wp)} ${T('egp')}` : `من المحفظة: ${N(wp)} ج.م`}${cr > 0 ? (S.lang === 'en' ? ` · Cash remainder: ${N(cr)} ${T('egp')}` : ` · الباقي دفع نقدي: ${N(cr)} ج.م`) : ''}</div>` : ''}
-  </div>`;
-};
-
-const tiersOf = c => String(c.tiers || '').split(',').map(x => x.split(':').map(Number)).filter(a => a[0] > 0 && a[1] > 0).map(a => ({ n: a[0], p: a[1] })).sort((a, b) => a.n - b.n);
-
-function promoV() {
-  const m = S.me, c = S.cfg || {}, dr = m.role === 'driver', rf = S.ref || { code: '', count: 0, earn: 0 };
-  const link = (S.base || (typeof location !== 'undefined' ? location.origin : '')) + '/?ref=' + rf.code;
-  let h = tabs();
-  if (!dr) {
-    h += `<h2>${T('discounts')}</h2>`;
-    if (c.promosEnabled === false) {
-      h += `<div class="card mut">${S.lang === 'en' ? 'Promotions are currently disabled.' : 'العروض والخصومات متوقفة حاليًا من الإدارة.'}</div>`;
-    } else {
-      h += (S.promos || []).length
-        ? S.promos.map(p => `<div class="offer"><div class="row"><div class="grow"><b>${X(p.note || (S.lang === 'en' ? 'Discount' : 'خصم'))}</b><div class="mut">${S.lang === 'en' ? `Remaining: ${N(p.left)} trips` : `باقي ${N(p.left)} رحلة`}</div></div><div class="pr">${N(p.pct)}%</div></div></div>`).join('')
-        : `<div class="card mut">${S.lang === 'en' ? 'No active discounts right now.' : 'مفيش خصومات متاحة دلوقتي. ادعُ أصحابك واكسب خصم!'}</div>`;
-      h += `<div class="mut" style="margin-bottom:8px">${S.lang === 'en' ? `Applied automatically. Max discount per trip: ${N(c.discMax)} ${T('egp')}.` : `بيتطبق تلقائيًا على طلبك، وأقصى خصم للرحلة ${N(c.discMax)} ج.م.`}</div>`;
-    }
-    if (c.refPct > 0 && c.refEnabled !== false) {
-      h += `<div class="card"><b>🎁 ${S.lang === 'en' ? 'Invite Friends' : 'ادعُ أصحابك'}</b>
-        <div class="mut" style="margin:4px 0">${S.lang === 'en' ? `Get ${N(c.refPct)}% off ${N(c.refTrips)} trips after a friend completes their first trip.` : `كل صديق يسجل من رابطك ويكمل أول رحلة، تاخد خصم ${N(c.refPct)}٪ على ${N(c.refTrips)} رحلات.`}</div>
-        <div class="warn">${S.lang === 'en' ? 'Code' : 'كودك'}: <b dir="ltr">${X(rf.code || '—')}</b><br><span dir="ltr" class="mut">${X(link)}</span></div>
-        <div class="row">${btn('share', { l: link }, S.lang === 'en' ? 'Share Link' : 'مشاركة الرابط', 'btn sm')}${btn('copy', { t: link }, S.lang === 'en' ? 'Copy' : 'نسخ', 'btn sm')}</div>
-        <div class="mut" style="margin-top:6px">${S.lang === 'en' ? 'Invited signups' : 'اتسجل من رابطك'}: ${N(rf.count)}</div>
-      </div>`;
-    }
-    return h;
-  }
-  const b = S.bonus || { cnt: 0, pct: 0, next: null, total: 0, disabled: false };
-  h += `<h2>${T('bonus')}</h2>`;
-  if (b.disabled || c.bonusEnabled === false) {
-    h += `<div class="card mut">${S.lang === 'en' ? 'Trip bonus program is currently off.' : 'نظام بونص الرحلات مغلق حاليًا من الإدارة.'}</div>`;
-  } else {
-    h += `<div class="sum">
-      <div><span>${S.lang === 'en' ? 'Monthly Trips' : 'رحلات الشهر'}</span><b>${N(b.cnt)}</b></div>
-      <div><span>${S.lang === 'en' ? 'Current Bonus' : 'بونصك الحالي'}</span><b>${N(b.pct)}%</b></div>
-      <div><span>${S.lang === 'en' ? 'Total Bonus' : 'إجمالي البونص'}</span><b>${N(b.total)} ${T('egp')}</b></div>
-    </div>`;
-    if (b.next) h += `<div class="warn">${S.lang === 'en' ? `${N(Math.max(0, b.next.n - b.cnt))} more trips to reach ${N(b.next.p)}% bonus` : `باقي ${N(Math.max(0, b.next.n - b.cnt))} رحلة وتوصل لبونص ${N(b.next.p)}٪ على كل رحلة`}</div>`;
-    h += `<div class="card"><b>${S.lang === 'en' ? 'Tiers' : 'المستويات'}</b>${tiersOf(c).map(x => `<div class="mut">${S.lang === 'en' ? `${N(x.n)} trips/month = ${N(x.p)}% bonus` : `${N(x.n)} رحلة في الشهر = ${N(x.p)}٪ بونص على كل رحلة بعدها`}</div>`).join('') || `<div class="mut">${S.lang === 'en' ? 'No tiers configured' : 'الإدارة لم تحدد مستويات بعد'}</div>`}</div>`;
-  }
-  if (c.drefPct > 0 && c.drefEnabled !== false) {
-    h += `<div class="card"><b>💰 ${S.lang === 'en' ? 'Invite Drivers' : 'ادعُ السواقين'}</b>
-      <div class="mut" style="margin:4px 0">${S.lang === 'en' ? `Earn ${N(c.drefPct)}% of each completed trip for invited drivers' first ${N(c.drefTrips)} trips.` : `كل سواق يسجل من رابطك ويتعتمد، تاخد ${N(c.drefPct)}٪ من أجرة كل رحلة يكملها (لأول ${N(c.drefTrips)} رحلة).`}</div>
-      <div class="warn">${S.lang === 'en' ? 'Code' : 'كودك'}: <b dir="ltr">${X(rf.code || '—')}</b><br><span dir="ltr" class="mut">${X(link)}</span></div>
-      <div class="row">${btn('share', { l: link }, S.lang === 'en' ? 'Share Link' : 'مشاركة الرابط', 'btn sm')}${btn('copy', { t: link }, S.lang === 'en' ? 'Copy' : 'نسخ', 'btn sm')}</div>
-      <div class="mut" style="margin-top:6px">${S.lang === 'en' ? 'Invited' : 'اتسجل من رابطك'}: ${N(rf.count)} · ${S.lang === 'en' ? 'Earned' : 'أرباحك من الدعوات'}: ${N(rf.earn)} ${T('egp')}</div>
-    </div>`;
-  }
-  return h;
-}
-
-function pax() {
-  const t = S.trip, c = S.cfg || {};
-  if (t) return paxTrip(t);
-  if (S.tab === 'hist') return histV();
-  if (S.tab === 'promo') return promoV();
-  const f = S.from || here();
-  const d = S.dest;
-  const km = d ? (S.routeKm && S.routeKm > 0 ? S.routeKm : km_(f, d)) : 0;
-  const mins = d ? (S.routeMin && S.routeMin > 0 ? S.routeMin : Math.max(1, Math.round(km * 2.5))) : 0;
-  const types = Array.isArray(c.types) && c.types.length ? c.types : [{ n: 'اقتصادي', m: 1, i: '🚗' }, { n: 'مريح', m: 1.4, i: '🚙' }, { n: 'سكوتر', m: .65, i: '🛵' }];
-  const curType = types[S.ti] || types[0];
-  const sug = d ? computeFareByRoute(c, km, mins, curType.m) : 0;
-  S.cap = d ? Math.round(sug * (1 + (c.maxRaise ?? 30) / 100)) : 0;
-  S.flo = d ? Math.ceil(sug * 0.5) : 10;
-  if (d && !S.fare) S.fare = sug;
-
-  const nn = S.near || [];
-  const near = nn.length
-    ? (S.lang === 'en'
-      ? `🚗 ${N(nn.length)} drivers nearby, closest is ${N(Math.min(...nn.map(x => x.d)))} ${T('km')} away`
-      : `🚗 ${N(nn.length)} سواق قريبين منك، أقربهم على بُعد ${N(Math.min(...nn.map(x => x.d)))} كم`)
-    : (S.lang === 'en'
-      ? 'No drivers visible nearby right now; request and we will notify drivers'
-      : 'مفيش سواقين ظاهرين قريبين دلوقتي، اطلب وهنبلّغ السواقين');
-
-  const fromVal = S.fromText !== undefined && S.fromText !== '' ? S.fromText : (S.from ? S.from.name : '');
-  const destVal = S.destText !== undefined && S.destText !== '' ? S.destText : (d ? d.name : '');
-  const renderRes = target => S.resFor === target && S.res
-    ? `<div class="res-list">${S.res.length
-      ? S.res.map((r, i) => `<button class="res" data-a="pick" data-b='{"i":${i},"target":"${target}"}'>📍 ${X(r.name)}</button>`).join('')
-      : `<div class="mut" style="padding:10px">${S.searching ? T('searching') : T('noRes')}</div>`}</div>`
-    : '';
-
-  return tabs()
-    + `<div class="card"><div class="row"><div class="grow"><b>${T('walletTitle')}</b><div class="mut">${T('walletSub')}</div></div><b style="font-size:20px;color:var(--pri)">${N(S.me.walletBalance || 0)} ${T('egp')}</b></div></div>`
-    + promoBar()
-    + `<div class="card">
-      <div class="fld-box ${S.sel === 'from' ? 'active' : ''}">
-        <span>🟢</span>
-        <input id="inp_from" class="fld-inp" value="${X(fromVal)}" placeholder="${T('fromPh')}">
-        ${fromVal ? `<button class="fld-clr" data-a="clrfrom" aria-label="Clear">✕</button>` : ''}
-        <button class="btn sm" data-a="mygps">${T('myGps')}</button>
-      </div>
-      ${renderRes('from')}
-      <div class="fld-box ${S.sel === 'dest' ? 'active' : ''}">
-        <span>🟠</span>
-        <input id="inp_dest" class="fld-inp" value="${X(destVal)}" placeholder="${T('destPh')}">
-        ${destVal ? `<button class="fld-clr" data-a="clrdest" aria-label="Clear">✕</button>` : ''}
-      </div>
-      ${renderRes('dest')}
-      <div class="mut">${X(near)}</div>
-    </div>`
-    + (d ? `<div class="card">
-      <div class="chips">${types.map((tp, idx) => `<button class="chip" aria-pressed="${S.ti === idx}" data-a="set" data-b='{"ti":${idx}}'>${X(tp.i || '🚗')} ${X(S.lang === 'en' ? ({ 'اقتصادي': 'Economy', 'مريح': 'Comfort', 'سكوتر': 'Scooter' }[tp.n] || tp.n) : tp.n)}</button>`).join('')}</div>
-      <div class="chips">${['cash', 'instapay', 'wallet'].map(pm => `<button class="chip" aria-pressed="${S.pay === pm}" data-a="set" data-b='{"pay":"${pm}"}'>${PAY(pm)}</button>`).join('')}</div>
-      <div class="mut center">${T('routeInfo')}: <b>${N(km)} ${T('km')}</b> · <b>~${N(mins)} ${T('min')}</b></div>
-      <div class="mut center" style="margin-top:4px">${T('estFare')}</div>
-      <div class="st">
-        ${btn('fare', { v: -5 }, '−', 'btn sm')}
-        <div class="price">${N(S.fare || sug)} ${T('egp')}</div>
-        ${btn('fare', { v: 5 }, '+', 'btn sm')}
-      </div>
-      <button class="btn" data-a="go">${T('requestTrip')}</button>
-    </div>` : '');
-}
-
-function paxTrip(t) {
-  const dl = S.dloc;
-  const tips = S.lang === 'en' ? TIPS_EN : TIPS_AR;
-  let h = `<h2>${ST_TXT(t.status)}</h2>`;
-  if (t.status === 'open') {
-    const offs = t.offers || [];
-    h += `<div class="pulse"><i></i><span>${X(tips[Math.floor((Date.now() - (t.created || Date.now())) / 7000) % tips.length])}</span></div>
-    <div class="ob">
-      <div class="mut">${S.lang === 'en' ? 'Your offered fare' : 'سعرك المعروض للسواقين'}</div>
-      <div class="st">
-        ${btn('reprice', { tid: t.id, fare: t.fare + 5 }, '+', 'btn sm')}
-        <div class="price">${N(t.fare)} ${T('egp')}</div>
-        ${btn('reprice', { tid: t.id, fare: t.fare - 5 }, '−', 'btn sm')}
-      </div>
-    </div>` + order(t) + (offs.length
-      ? offs.map(o => `<div class="offer"><div class="row">${av(o.name)}<div class="grow"><b>${X(o.name)}</b><div class="mut">★ ${N(o.rating)} · ${X(o.car)} · ~${N(o.eta)} ${T('min')}</div></div><div class="pr">${N(o.price)} ${T('egp')}</div></div>${btn('accept', { tid: t.id, did: o.did }, S.lang === 'en' ? 'Accept Offer' : 'قبول العرض', 'btn')}</div>`).join('')
-      : `<div class="card mut">${S.lang === 'en' ? 'Drivers will accept your fare or send counter-offers here.' : 'السواق هيقبل سعرك أو يعرض سعر تاني، وهتلاقيه هنا.'}</div>`);
-  } else if (t.status === 'completed') {
-    h += `<div class="card center">
-      <div class="price">${N(t.net ?? t.price)} ${T('egp')} · ${PAY(t.pay)}</div>
-      <div>${T('rateDriver')} ${X(t.dname)}</div>
-      ${ratingUI(t)}
-    </div>`;
-  } else {
-    const away = dl ? km_(dl, t.from) : null;
-    const msg = t.status === 'accepted'
-      ? (away != null
-        ? (S.lang === 'en' ? `Driver is on the way (~${N(Math.max(1, Math.ceil(away * 2.5)))} ${T('min')}, ${N(away)} ${T('km')} away)` : `السواق جاي لك، هيوصلك خلال حوالي ${N(Math.max(1, Math.ceil(away * 2.5)))} دقيقة (يبعد ${N(away)} كم)`)
-        : (S.lang === 'en' ? 'Driver is on the way' : 'السواق جاي لك في الطريق'))
-      : t.status === 'arrived'
-        ? (S.lang === 'en' ? 'Driver arrived at pickup point' : 'السواق وصل مكان الالتقاء، كلّمه لو مش شايفه')
-        : (S.lang === 'en' ? `Trip in progress${dl ? ` · ${N(km_(dl, t.dest))} ${T('km')} left` : ''}` : `الرحلة جارية${dl ? `، باقي ${N(km_(dl, t.dest))} كم` : ''}`);
-    h += `<div class="warn">${X(msg)}</div>
-    <div class="offer">
-      <div class="row">${av(t.dname)}<div class="grow"><b>${X(t.dname)}</b><div class="mut">${X(t.car)} · ${X(t.plate)}</div></div><div class="pr">${N(t.price)} ${T('egp')}</div></div>
-      <div style="margin-top:8px"><a class="btn sm" data-call="${X(t.id)}" href="tel:${X(t.dphone)}">📞 ${S.lang === 'en' ? 'Call Driver' : 'اتصال بالسواق'}</a></div>
-    </div>` + order(t) + chat(t, 'p');
-  }
-  if (['open', 'accepted', 'arrived'].includes(t.status)) h += btn('cancel', { tid: t.id }, T('cancelOrder'), 'btn ghost');
-  return h;
-}
-
-const docsCard = m => {
-  const form = !m.docs || m.docsRej || S.reup;
-  const labels = S.lang === 'en'
-    ? ['Recent photo', 'ID front', 'ID back', 'Driver license', 'Car license', 'Car front', 'Car back']
-    : ['صورة شخصية حديثة', 'البطاقة الشخصية (وش)', 'البطاقة الشخصية (ظهر)', 'الرخصة الشخصية', 'رخصة السيارة', 'صورة السيارة من الأمام', 'صورة السيارة من الخلف'];
-  return `<div class="card"><b>${S.lang === 'en' ? 'Documents' : 'المستندات'}</b>
-    ${m.docsOk ? `<div class="warn" style="background:#dff5e8;color:#0a3d2e">${S.lang === 'en' ? '✅ Documents approved' : '✅ تم قبول المستندات'}</div>`
-      : m.docsRej ? `<div class="warn">${S.lang === 'en' ? '❌ Documents rejected; please re-upload clear photos' : '❌ تم رفض المستندات، ارفعها من جديد بصور واضحة'}</div>`
-      : m.docs ? `<div class="mut">${S.lang === 'en' ? '📄 Uploaded, pending review' : '📄 تم الرفع وفي انتظار مراجعة الإدارة'}</div>`
-      : `<div class="warn">${S.lang === 'en' ? 'Upload your documents for approval' : 'ارفع مستنداتك عشان الإدارة تعتمد حسابك'}</div>`}
-    ${form ? `<div class="mut" style="margin:6px 0">${S.lang === 'en' ? 'Select all 7 photos to bundle into a PDF:' : 'اختار الصور السبعة، وهنجمعهم في ملف PDF واحد:'}</div>`
-      + labels.map((l, i) => `<label class="mut">${X(l)}</label><input id="d${i + 1}" type="file" accept="image/*">`).join('')
-      + (S.up ? `<div class="mut">${S.lang === 'en' ? 'Uploading...' : 'جاري الرفع...'}</div>` : btn('docs', {}, m.docs ? (S.lang === 'en' ? 'Re-upload Documents' : 'رفع المستندات من جديد') : (S.lang === 'en' ? 'Upload Documents' : 'رفع المستندات'), 'btn'))
-      : btn('reup', {}, S.lang === 'en' ? '🔄 Re-upload Documents' : '🔄 إعادة رفع المستندات', 'btn')}
-  </div>`;
-};
-
-const debtCard = (m, c) => {
-  const dbt = Math.max(0, -m.balance), ps = S.pays || [], pend = ps.some(p => p.status === 'pending');
-  if (!dbt && !ps.length) return '';
-  return `<div class="card"><b>${S.lang === 'en' ? 'Commission Balance' : 'المديونية (عمولة الشركة)'}</b>
-    <div class="price" style="font-size:22px">${N(dbt)} ${T('egp')}</div>
-    ${S.paying
-      ? `<div class="warn"><b dir="ltr">${X(c.payHandle || '—')}</b>${c.payName ? ' · ' + X(c.payName) : ''}</div>
-        <input id="pa" type="number" value="${dbt}">
-        <input id="pr" placeholder="${S.lang === 'en' ? 'Transfer reference or sender name' : 'رقم العملية أو اسم صاحب الحساب المحوَّل منه'}">
-        ${btn('pay', {}, S.lang === 'en' ? 'Submit Payment' : 'تم التحويل، ابعت للإدارة', 'btn')}
-        ${btn('payclose', {}, T('cancel'), 'btn ghost')}`
-      : pend ? `<div class="mut">${S.lang === 'en' ? 'Payment under review...' : 'طلب السداد تحت مراجعة الإدارة...'}</div>`
-      : dbt > 0 ? btn('payopen', {}, S.lang === 'en' ? 'Pay Balance' : 'سداد المديونية', 'btn') : ''}
-  </div>`;
-};
-
-const walletCard = m => `<div class="card"><b>${S.lang === 'en' ? 'Payout / InstaPay Wallet' : 'محفظة استلام الأجرة (إنستا باي أو أي محفظة)'}</b>
-  <div class="row" style="margin-top:6px"><input id="wl" value="${X(m.wallet || '')}" placeholder="${T('walletPh')}" style="margin:0">${btn('profile', { i: 'wl', k: 'wallet' }, S.lang === 'en' ? 'Save' : 'حفظ')}</div>
-</div>`;
-
-function drv() {
-  const m = S.me, c = S.cfg || {}, t = S.trip;
-  if (!t && S.tab === 'hist') return histV();
-  if (!t && S.tab === 'promo') return promoV();
-  let h = (t ? '' : tabs()) + `<div class="sum">
-    <div><span>${S.lang === 'en' ? 'Balance' : 'رصيدك'}</span><b>${N(m.balance)} ${T('egp')}</b></div>
-    <div><span>${S.lang === 'en' ? 'Commission' : 'عمولة الشركة'}</span><b>${N(c.commission)}%</b></div>
-    <div><span>${S.lang === 'en' ? 'Rating' : 'تقييمك'}</span><b>★ ${N(m.rating)}</b></div>
-  </div>`;
-  if (!m.approved) return h + `<div class="warn">${S.lang === 'en' ? 'Account pending admin approval.' : 'حسابك قيد المراجعة من الإدارة.'}</div>` + docsCard(m) + walletCard(m);
-  if (m.blocked) return h + `<div class="warn">${S.lang === 'en' ? 'Account suspended.' : 'حسابك موقوف، تواصل مع الإدارة.'}</div>`;
-  h += debtCard(m, c);
-  if (t) {
-    const nx = { accepted: ['arrived', S.lang === 'en' ? 'Arrived at Pickup' : 'وصلت لنقطة الالتقاء'], arrived: ['started', S.lang === 'en' ? 'Start Trip' : 'بدأت الرحلة'], started: ['completed', S.lang === 'en' ? 'Complete Trip' : 'أنهيت الرحلة وحصّلت الأجرة'] }[t.status];
-    const st = t.status === 'started';
-    const away = km_(here(), st ? t.dest : t.from);
-    h += `<h2>${ST_TXT(t.status)}</h2>
-    <div class="warn">${st ? (S.lang === 'en' ? 'Heading to destination: ' : 'متجه للوجهة: ') + X(t.to) : (S.lang === 'en' ? 'Heading to pickup: ' : 'متجه لمكان الالتقاء: ') + X(t.fromName || 'Pickup')} · ${N(away)} ${T('km')}</div>
-    <div class="offer"><div class="row">${av(t.pname)}<div class="grow"><b>${X(t.pname)}</b><div class="mut">${X(t.fromName || 'Pickup')} → ${X(t.to)}</div></div><div class="pr">${N(t.price)} ${T('egp')}</div></div><div style="margin-top:8px"><a class="btn sm" data-call="${X(t.id)}" href="tel:${X(t.pphone)}">📞 ${S.lang === 'en' ? 'Call Passenger' : 'اتصال بالراكب'}</a></div></div>`
-    + chat(t, 'd') + navL(t)
-    + (nx ? btn('status', { tid: t.id, status: nx[0] }, nx[1], 'btn') : '')
-    + (!st ? btn('cancel', { tid: t.id }, T('cancelOrder'), 'btn ghost') : '');
-  }
-  h += `<button class="btn ${m.online ? 'off' : ''}" data-a="online" data-b='{"on":${!m.online}}'>${m.online ? T('stopOnline') : T('startOnline')}</button>`;
-  if (m.online) {
-    const L = S.open.list || [];
-    h += L.length
-      ? L.map(o => `<div class="offer">
-        <div class="row"><div class="grow"><b>${X(o.pname)}</b><div class="mut">${X(o.fromName || 'Pickup')} → ${X(o.to)} · ${N(o.km)} ${T('km')} · ${X(o.type)} · ${PAY(o.pay)}${o.away != null ? ` · ${N(o.away)} ${T('km')}` : ''}</div></div><div class="pr">${N(o.fare)} ${T('egp')}</div></div>
-        ${btn('take', { tid: o.id }, (S.lang === 'en' ? 'Accept for ' : 'قبول بـ ') + N(o.fare) + ' ' + T('egp'), 'btn')}
-        <div class="row" style="margin-top:6px"><input id="p_${X(o.id)}" type="number" value="${o.mine || o.fare}" style="margin:0">${btn('offer', { tid: o.id, i: 'p_' + o.id, k: 'price' }, o.mine ? (S.lang === 'en' ? 'Update Offer' : 'تعديل عرضي') : (S.lang === 'en' ? 'Counter Offer' : 'اعرض سعرك'))}</div>
-      </div>`).join('')
-      : `<div class="card mut">${S.lang === 'en' ? 'No trip requests in your radius right now.' : 'مفيش طلبات في نطاقك دلوقتي.'}</div>`;
-  }
-  return h + walletCard(m) + docsCard(m);
-}
-
-function adm() { return admTabs() + (S.at === 'drivers' ? admDrv() : admMain()); }
-
-function offerToggleRow(title, desc, enabled, cfgKey) {
-  const on = enabled !== false;
-  return `<div class="sw-row"><div class="grow"><b>${X(title)}</b><div class="mut">${X(desc)}</div></div><button class="sw-btn ${on ? '' : 'off'}" data-a="toggleoffer" data-b='{"k":"${X(cfgKey)}","v":${!on}}'>${on ? (S.lang === 'en' ? 'ON' : 'مفتوح') : (S.lang === 'en' ? 'OFF' : 'مغلق')}</button></div>`;
-}
-
-function admMain() {
-  const a = S.adm;
-  if (!a) return '';
-  const s = a.stats, c = a.cfg || {};
-  const B = (k, v) => `<div class="card"><div class="mut">${X(k)}</div><b style="font-size:20px">${v}</b></div>`;
-  const fi = (i, l, v, ph = '') => `<label class="mut">${X(l)}</label><input id="${X(i)}" value="${X(dv(i, v))}" placeholder="${X(ph)}">`;
-  const en = S.lang === 'en';
-
-  return `<h2>${en ? 'Admin Dashboard' : 'لوحة الإدارة'}</h2>
-    <div class="grid">
-      ${B(en ? 'Passengers' : 'الركاب', N(s.passengers))}
-      ${B(en ? 'Drivers' : 'السواقين', N(s.drivers))}
-      ${B(en ? 'Pending Drivers' : 'طلبات اعتماد', N(s.pending))}
-      ${B(en ? 'Completed Trips' : 'الرحلات المكتملة', N(s.completed) + ' / ' + N(s.trips))}
-      ${B(en ? 'Gross Fare' : 'إجمالي الأجرة', N(s.gross) + ' ' + T('egp'))}
-      ${B(en ? 'Commission' : 'أرباح العمولة', N(s.commission) + ' ' + T('egp'))}
-      ${B(en ? 'Discounts' : 'إجمالي الخصومات', N(s.discounts || 0) + ' ' + T('egp'))}
-      ${B(en ? 'Wallet Transfers' : 'تحويلات المحافظ', N(s.walletTransfers || 0) + ' ' + T('egp'))}
-    </div>
-    <div class="card">
-      <b>${en ? 'Maps & API Keys (TomTom + Free Fallback)' : 'إعدادات الخرائط والمفاتيح (TomTom + خريطة مجانية تلقائية)'}</b>
-      <div class="mut" style="margin:4px 0 8px">${en ? 'If TomTom key is empty or invalid, the app automatically switches to free Leaflet maps.' : 'لو مفتاح TomTom فاضي أو فيه مشكلة، التطبيق يفتح الخريطة المجانية (Leaflet) تلقائيًا بدون أخطاء.'}</div>
-      ${fi('ctomtomKey', en ? 'TomTom API Key' : 'مفتاح TomTom API Key', c.tomtomKey || '', en ? 'Enter TomTom API key' : 'أدخل مفتاح TomTom هنا')}
-      ${fi('cgoogleKey', en ? 'Google Maps Key (optional)' : 'مفتاح Google Maps (اختياري)', c.googleKey || '', 'AIza...')}
+  <!-- Professional modal for money / discount / transfer actions -->
+  <div id="uiModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
       <div class="row" style="margin-bottom:8px">
-        <button class="btn sm" data-a="tttest">${en ? 'Test TomTom Key' : 'اختبار مفتاح TomTom'}</button>
-        <button class="btn sm ghost" data-a="gtest">${en ? 'Test Google Key' : 'اختبار مفتاح Google'}</button>
+        <b id="modalTitle" class="grow"></b>
+        <button id="modalClose" style="font-size:18px">✕</button>
       </div>
-      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <div>${fi('cbase', en ? 'Base Fare' : 'سعر فتح العداد', c.base)}</div>
-        <div>${fi('cperKm', en ? 'Price / km (leave blank for route+time auto)' : 'سعر الكيلو (اتركه فارغًا لحساب المسار والوقت)', c.perKm)}</div>
-        <div>${fi('ccommission', en ? 'Commission %' : 'نسبة العمولة %', c.commission)}</div>
-        <div>${fi('cminBalance', en ? 'Min Driver Balance' : 'الحد الأدنى لرصيد السائق', c.minBalance)}</div>
-        <div>${fi('cradius', en ? 'Search Radius (km)' : 'نطاق البحث (كم)', c.radius)}</div>
-        <div>${fi('cmaxRaise', en ? 'Max Fare Increase %' : 'أقصى زيادة للسعر %', c.maxRaise)}</div>
-        <div>${fi('cdiscMax', en ? 'Max Discount / Trip' : 'أقصى خصم للرحلة', c.discMax)}</div>
-        <div>${fi('csupport', en ? 'WhatsApp Support' : 'رقم واتساب الدعم', c.support)}</div>
+      <div id="modalDesc" class="mut" style="margin-bottom:10px"></div>
+      <div id="modalBody"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="modalConfirm" class="btn sm grow">Confirm</button>
+        <button id="modalCancel" class="btn sm ghost">Cancel</button>
       </div>
-      <button class="btn" data-a="cfg">${en ? 'Save Settings' : 'حفظ الإعدادات'}</button>
     </div>
-    <div class="card">
-      <b>${en ? 'Offers & Promotions Switches' : 'تشغيل وإيقاف العروض والخصومات'}</b>
-      <div style="margin-top:6px">
-        ${offerToggleRow(en ? 'All Promotions' : 'كل العروض والخصومات', en ? 'Master toggle for discounts' : 'التحكم الرئيسي في الخصومات', c.promosEnabled, 'promosEnabled')}
-        ${offerToggleRow(en ? 'Welcome Gift' : 'هدية التسجيل', en ? 'Discount on first trips' : 'خصم للرحلات الأولى', c.welcomeEnabled, 'welcomeEnabled')}
-        ${offerToggleRow(en ? 'Passenger Referrals' : 'دعوة الركاب', en ? 'Referral rewards for passengers' : 'مكافآت دعوة الأصدقاء', c.refEnabled, 'refEnabled')}
-        ${offerToggleRow(en ? 'Driver Referrals' : 'دعوة السواقين', en ? 'Referral rewards for drivers' : 'مكافآت دعوة السواقين', c.drefEnabled, 'drefEnabled')}
-        ${offerToggleRow(en ? 'Monthly Driver Bonus' : 'بونص السائقين الشهري', en ? 'Tiered monthly trip bonus' : 'مستويات البونص الشهرية', c.bonusEnabled, 'bonusEnabled')}
-      </div>
-    </div>`;
-}
+  </div>
 
-const tabs = () => {
-  const t = S.tab || 'home', dr = S.me.role === 'driver';
-  return `<div class="tabs">
-    <button data-a="tab" data-b='{"t":"home"}' aria-pressed="${t === 'home'}">${dr ? T('orders') : T('newTrip')}</button>
-    <button data-a="tab" data-b='{"t":"hist"}' aria-pressed="${t === 'hist'}">${T('myTrips')}</button>
-    <button data-a="tab" data-b='{"t":"promo"}' aria-pressed="${t === 'promo'}">${dr ? T('bonus') : T('discounts')}</button>
-  </div>`;
-};
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const $ = s => document.querySelector(s);
+    const X = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const N = n => Number(n || 0).toLocaleString(S.lang === 'en' ? 'en-US' : 'ar-EG');
 
-const histV = () => {
-  const dr = S.me.role === 'driver', en = S.lang === 'en';
-  return tabs() + (S.hist
-    ? (S.hist.length
-      ? S.hist.map(x => {
-        const lbl = x.status === 'completed'
-          ? (en ? '✅ Completed' : '✅ الرحلة تمت')
-          : (en ? '❌ Cancelled' : '❌ اتلغت');
-        return `<div class="offer">
-          <div class="row"><div class="grow"><b>${X(x.to)}</b><div class="mut">${fmtDateTime(x.created)} · ${N(x.km)} ${T('km')} · ${X(dr ? x.pname : x.dname || '-')}</div></div><div class="pr">${N(x.net ?? x.price)} ${T('egp')}</div></div>
-          <div class="row" style="justify-content:space-between;margin-top:6px">
-            <span class="mut">${lbl}</span>
-            ${dr && x.status === 'completed' ? btn('wallettransferopen', { tid: x.id, pname: x.pname || '' }, en ? '💳 Transfer to Passenger Wallet' : '💳 تحويل لمحفظة الراكب', 'btn sm') : ''}
-          </div>
-        </div>`;
-      }).join('')
-      : `<div class="card mut">${en ? 'No completed or cancelled trips yet.' : 'لسه معندكش رحلات مكتملة أو ملغاة بعد قبول سواق.'}</div>`)
-    : `<div class="card mut">${T('searching')}</div>`);
-};
-
-const navL = t => {
-  const g = t.status === 'started' ? t.dest : t.from;
-  return `<a class="btn" style="display:block;text-align:center;text-decoration:none;margin-bottom:8px" href="https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lng}" target="_blank" rel="noopener">${T('openNav')}</a>`;
-};
-
-const svg = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
-const PIN = c => svg(`<svg xmlns="http://www.w3.org/2000/svg" width="34" height="44" viewBox="0 0 34 44"><path d="M17 43S3 27 3 16a14 14 0 0 1 28 0c0 11-14 27-14 27z" fill="${c}" stroke="#fff" stroke-width="2"/></svg>`);
-const CAR = d => svg(`<svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 36 36"><g transform="rotate(${d} 18 18)"><ellipse cx="18" cy="20" rx="10" ry="15" fill="#000" opacity=".2"/><rect x="9" y="3" width="18" height="30" rx="8" fill="#0A6B5B" stroke="#fff" stroke-width="1.5"/><path d="M11.5 11h13l-1.5 5h-10z" fill="#d4ede7"/><rect x="11.5" y="22" width="13" height="5" rx="2" fill="#d4ede7"/></g></svg>`);
-const ICON = k => typeof k === 'number'
-  ? { u: CAR(Math.round(k / 15) * 15 % 360), w: 38, h: 38, ax: 19, ay: 19 }
-  : k === 'to'
-    ? { u: PIN('#F0A020'), w: 34, h: 44, ax: 17, ay: 43 }
-    : { u: PIN('#0A6B5B'), w: 34, h: 44, ax: 17, ay: 43 };
-
-let map, G, boot, bp, LY = {}, rid = 0, searchTimer = null;
-const short = n => n ? String(n).split(/[،,]/).slice(0, 3).join(S.lang === 'en' ? ', ' : '، ') : '';
-const ctr = () => {
-  if (!map) return here();
-  const c = map.getCenter();
-  return G ? { lat: c.lat(), lng: c.lng() } : { lat: c.lat, lng: c.lng };
-};
-const pre = () => !!S.me && S.me.role === 'passenger' && !S.trip && (S.tab || 'home') === 'home';
-const gi = i => G
-  ? { url: i.u, scaledSize: new google.maps.Size(i.w, i.h), anchor: new google.maps.Point(i.ax, i.ay) }
-  : L.icon({ iconUrl: i.u, iconSize: [i.w, i.h], iconAnchor: [i.ax, i.ay] });
-
-let gp, gs;
-function loadGoogle(kk) {
-  const k = String(kk || (S.cfg && S.cfg.googleKey) || '').trim();
-  if (!k || k.length < 20 || S.gauth) return Promise.resolve(0);
-  if (G === 1 && window.google && window.google.maps) return Promise.resolve(1);
-  if (gp) return gp;
-  gp = new Promise(res => {
-    let dn = 0;
-    const fin = v => { if (dn) return; dn = 1; if (!v) { gp = null; G = 0; } res(v); };
-    window.__gmReady = () => { if (window.google && window.google.maps) { G = 1; fin(1); } else fin(0); };
-    window.gm_authFailure = () => { S.gauth = 1; fin(0); };
-    if (gs) gs.remove();
-    gs = document.createElement('script');
-    gs.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(k)}&libraries=places&language=${S.lang}&region=EG&callback=__gmReady`;
-    gs.onerror = () => fin(0);
-    document.head.appendChild(gs);
-    setTimeout(() => { if (G !== 1) fin(0); }, 8000);
-  });
-  return gp;
-}
-
-let lp;
-function loadLeaflet() {
-  if (window.L) return Promise.resolve(1);
-  if (lp) return lp;
-  lp = new Promise(resolve => {
-    const urls = ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'];
-    let i = 0, done = false, timer;
-    const finish = ok => { if (done) return; done = true; clearTimeout(timer); resolve(ok && window.L ? 1 : 0); };
-    const next = () => {
-      if (window.L) return finish(1);
-      if (i >= urls.length) return finish(0);
-      const script = document.createElement('script');
-      script.src = urls[i++];
-      script.async = true;
-      script.onload = () => window.L ? finish(1) : next();
-      script.onerror = next;
-      document.head.appendChild(script);
+    const I18N = {
+      ar: {
+        brand: 'وصلني - Wassalni',
+        logout: 'خروج',
+        login: 'تسجيل الدخول',
+        signup: 'حساب جديد',
+        phone: 'رقم الموبايل',
+        pin: 'كلمة السر (PIN)',
+        name: 'الاسم الكامل',
+        passenger: 'راكب',
+        driver: 'سائق',
+        car: 'نوع وموديل السيارة',
+        plate: 'رقم اللوحة',
+        wallet: 'محفظة إنستا باي / محفظة',
+        refCode: 'كود الدعوة (اختياري)',
+        enter: 'دخول',
+        createAcc: 'إنشاء الحساب',
+        forgotPin: 'نسيت كلمة السر؟ استعادة عبر تليجرام',
+        sendCode: 'إرسال كود التحقق',
+        resetCode: 'كود التليجرام (6 أرقام)',
+        newPin: 'كلمة السر الجديدة',
+        confirmReset: 'تأكيد تغيير كلمة السر',
+        back: 'رجوع',
+        orders: 'الطلبات',
+        newTrip: 'رحلة جديدة',
+        myTrips: 'رحلاتي',
+        bonus: 'البونص',
+        discounts: 'الخصومات',
+        walletTitle: 'محفظة وصلني',
+        walletSub: 'رصيدك الإلكتروني للرحلات والتحويلات',
+        egp: 'ج.م',
+        km: 'كم',
+        mins: 'د',
+        fromPh: 'نقطة الانطلاق (عربي أو إنجليزي)',
+        destPh: 'إلى أين تريد الذهاب؟ (عربي أو إنجليزي)',
+        myLoc: 'موقعي',
+        searching: 'جاري البحث...',
+        noRes: 'لا توجد نتائج مطابقة',
+        cash: 'كاش',
+        instapay: 'إنستا باي',
+        walletPay: 'المحفظة',
+        requestTrip: 'اطلب الرحلة الآن',
+        cancelOrder: 'إلغاء الطلب',
+        openNav: 'فتح الملاحة على الخريطة',
+        sendRating: 'إرسال التقييم',
+        rateDriver: 'قيّم رحلتك مع',
+        ratingDone: 'تم إرسال تقييمك بنجاح',
+        startOnline: 'ابدأ استقبال الطلبات',
+        stopOnline: 'إيقاف استقبال الطلبات',
+        mapType: 'نوع الخريطة',
+        mapAuto: 'تلقائي',
+        mapSat: 'قمر صناعي',
+        mapTer: 'تضاريس',
+        mapHyb: 'هجين',
+        voipCall: 'مكالمة صوتية VoIP',
+        voipEnd: 'إنهاء وتسجيل المكالمة',
+        voipRec: 'جاري التسجيل...',
+        adminPanel: 'لوحة الإدارة',
+        overview: 'نظرة عامة',
+        subscribers: 'المشتركين',
+        saveCfg: 'حفظ الإعدادات',
+        testTomTom: 'اختبار مفتاح TomTom',
+        confirm: 'تأكيد',
+        cancel: 'إلغاء'
+      },
+      en: {
+        brand: 'Wassalni',
+        logout: 'Logout',
+        login: 'Sign In',
+        signup: 'Sign Up',
+        phone: 'Mobile Number',
+        pin: 'PIN Code',
+        name: 'Full Name',
+        passenger: 'Passenger',
+        driver: 'Driver',
+        car: 'Car Model',
+        plate: 'License Plate',
+        wallet: 'InstaPay / Wallet Handle',
+        refCode: 'Referral Code (Optional)',
+        enter: 'Sign In',
+        createAcc: 'Create Account',
+        forgotPin: 'Forgot PIN? Recover via Telegram',
+        sendCode: 'Send Verification Code',
+        resetCode: 'Telegram Code (6 digits)',
+        newPin: 'New PIN',
+        confirmReset: 'Confirm New PIN',
+        back: 'Back',
+        orders: 'Requests',
+        newTrip: 'New Trip',
+        myTrips: 'My Trips',
+        bonus: 'Bonus',
+        discounts: 'Discounts',
+        walletTitle: 'Wassalni Wallet',
+        walletSub: 'Balance for rides and transfers',
+        egp: 'EGP',
+        km: 'km',
+        mins: 'min',
+        fromPh: 'Pickup location (Arabic or English)',
+        destPh: 'Destination (Arabic or English)',
+        myLoc: 'My GPS',
+        searching: 'Searching...',
+        noRes: 'No matching places found',
+        cash: 'Cash',
+        instapay: 'InstaPay',
+        walletPay: 'Wallet',
+        requestTrip: 'Request Ride',
+        cancelOrder: 'Cancel Ride',
+        openNav: 'Open Navigation',
+        sendRating: 'Submit Rating',
+        rateDriver: 'Rate your trip with',
+        ratingDone: 'Rating submitted',
+        startOnline: 'Go Online',
+        stopOnline: 'Go Offline',
+        mapType: 'Map Style',
+        mapAuto: 'Standard',
+        mapSat: 'Satellite',
+        mapTer: 'Terrain',
+        mapHyb: 'Hybrid',
+        voipCall: 'VoIP Voice Call',
+        voipEnd: 'End & Save Recording',
+        voipRec: 'Recording...',
+        adminPanel: 'Admin Dashboard',
+        overview: 'Overview',
+        subscribers: 'Users',
+        saveCfg: 'Save Settings',
+        testTomTom: 'Test TomTom Key',
+        confirm: 'Confirm',
+        cancel: 'Cancel'
+      }
     };
-    timer = setTimeout(() => finish(0), 12000);
-    next();
-  });
-  return lp;
-}
+    const T = k => (I18N[S.lang] && I18N[S.lang][k]) || I18N.en[k] || k;
 
-async function verifyTomTomKey(key) {
-  const k = String(key || '').trim();
-  if (!k || k.length < 8) return false;
-  try {
-    const r = await fetch(`https://api.tomtom.com/search/2/search/Cairo.json?key=${encodeURIComponent(k)}&limit=1`);
-    return r.ok;
-  } catch { return false; }
-}
+    const S = {
+      base: '',
+      tok: localStorage.wt || '',
+      lang: localStorage.wlang === 'en' ? 'en' : 'ar',
+      mode: 'in',
+      role: 'passenger',
+      ti: 0,
+      pay: 'cash',
+      sel: 'dest',
+      fare: 0,
+      kmRoute: 0,
+      minsRoute: 0,
+      tab: 'home',
+      at: 'main',
+      dv: 'd',
+      df: 'all',
+      pf: 'all',
+      dq: '',
+      dr: {},
+      loc: null,
+      hd: 0,
+      gps: 0,
+      micOk: false,
+      voice: localStorage.wvoice !== '0'
+    };
 
-function ensureMap() {
-  if (map || boot) return;
-  boot = 1;
-  bp = (async () => {
-    try {
-      const ttKey = String((S.cfg && S.cfg.tomtomKey) || '').trim();
-      const ttValid = ttKey ? await verifyTomTomKey(ttKey) : false;
-      S.ttActive = ttValid ? ttKey : '';
-
-      if (!S.ttActive && (S.cfg && S.cfg.googleKey) && !S.gauth) {
-        await loadGoogle();
-      }
-      if (!G) await loadLeaflet();
-
-      const el = $('#map');
-      if (!el) throw new Error('Map container missing');
-      const c = here();
-      if (G) {
-        map = new google.maps.Map(el, { center: c, zoom: 16, disableDefaultUI: true, zoomControl: true, clickableIcons: true, gestureHandling: 'greedy' });
-        map.addListener('dragend', () => pre() && pend());
-        map.addListener('click', e => { if (pre()) { map.panTo(e.latLng); setTimeout(pend, 350); } });
-      } else if (window.L) {
-        map = L.map(el, { zoomControl: true, preferCanvas: true }).setView([c.lat, c.lng], 16);
-        map.on('dragend', () => pre() && pend());
-        map.on('click', e => { if (pre()) { map.panTo(e.latLng); setTimeout(pend, 350); } });
-      } else {
-        boot = 0;
-        return;
-      }
-      applyLayers();
-      lyDraw();
-      S.ck = '';
-      setTimeout(() => { if (map && !G) map.invalidateSize(true); }, 150);
-      upMap();
-    } catch (e) {
-      map = null;
-      boot = 0;
+    function applyLangDir() {
+      document.documentElement.lang = S.lang;
+      document.documentElement.dir = S.lang === 'en' ? 'ltr' : 'rtl';
     }
-  })();
-}
+    applyLangDir();
 
-async function rname(p) {
-  const ttKey = S.ttActive || String((S.cfg && S.cfg.tomtomKey) || '').trim();
-  if (ttKey) {
-    try {
-      const langParam = S.lang === 'en' ? 'en-US' : 'ar-EG';
-      const r = await fetch(`https://api.tomtom.com/search/2/reverseGeocode/${p.lat},${p.lng}.json?key=${encodeURIComponent(ttKey)}&language=${langParam}`);
-      if (r.ok) {
-        const j = await r.json();
-        const addr = j && j.addresses && j.addresses[0] && j.addresses[0].address && j.addresses[0].address.freeformAddress;
-        if (addr) return short(addr);
-      }
-    } catch {}
-  }
-  try {
-    if (G) {
-      const r = await new google.maps.Geocoder().geocode({ location: p, language: S.lang });
-      if (r.results && r.results[0]) return short(r.results[0].formatted_address);
-    }
-    const j = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=${S.lang}&lat=${p.lat}&lon=${p.lng}`)).json();
-    if (j && j.display_name) return short(j.display_name);
-  } catch {}
-  try {
-    const ph = await (await fetch(`https://photon.komoot.io/reverse?lat=${p.lat}&lon=${p.lng}`)).json();
-    const f = ph && ph.features && ph.features[0] && ph.features[0].properties;
-    if (f) return [f.name, f.street, f.district || f.city].filter(Boolean).join(S.lang === 'en' ? ', ' : '، ');
-  } catch {}
-  return '';
-}
-
-let ptm;
-function pend() {
-  clearTimeout(ptm);
-  ptm = setTimeout(async () => {
-    const c = ctr();
-    const resolvedName = await rname(c) || (S.lang === 'en' ? 'Pinned location' : 'موقع محدد على الخريطة');
-    const pt = { lat: c.lat, lng: c.lng, name: resolvedName };
-    if (S.sel === 'from') { S.from = pt; S.fromText = resolvedName; }
-    else { S.dest = pt; S.destText = resolvedName; }
-    S.fare = 0; S.routeKm = 0; S.routeMin = 0; S.res = null; S.resFor = null; S.rk = '';
-    draw(1);
-    upMap();
-  }, 420);
-}
-
-function setPoint(p, target) {
-  const sel = target || S.sel;
-  S[sel] = p;
-  if (sel === 'from') { S.fromText = p.name; S.sel = 'dest'; }
-  else { S.destText = p.name; }
-  S.res = null; S.resFor = null; S.fare = 0; S.routeKm = 0; S.routeMin = 0; S.ck = ''; S.rk = '';
-  draw(1);
-  upMap();
-}
-
-async function search(q) {
-  const c = ctr();
-  const ttKey = S.ttActive || String((S.cfg && S.cfg.tomtomKey) || '').trim();
-  const sep = S.lang === 'en' ? ', ' : '، ';
-  const langParam = S.lang === 'en' ? 'en-US' : 'ar-EG';
-
-  if (ttKey) {
-    try {
-      const ttRes = await fetch(`https://api.tomtom.com/search/2/search/${encodeURIComponent(q)}.json?key=${encodeURIComponent(ttKey)}&countrySet=EG&lat=${c.lat}&lon=${c.lng}&language=${langParam}&limit=6`);
-      if (ttRes.ok) {
-        const tj = await ttRes.json();
-        const items = (tj.results || []).filter(it => it.position).map(it => {
-          const a = it.address || {};
-          const name = [a.streetName || (it.poi && it.poi.name), a.municipalitySubdivision || a.neighbourhood, a.municipality || a.countrySubdivision].filter(Boolean);
-          return { lat: +it.position.lat, lng: +it.position.lon, name: [...new Set(name)].join(sep) || a.freeformAddress || q };
-        });
-        if (items.length) return items;
-      }
-    } catch {}
-  }
-
-  try {
-    const phRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${c.lat}&lon=${c.lng}&limit=6`);
-    if (phRes.ok) {
-      const ph = await phRes.json();
-      const items = (ph.features || []).filter(f => !f.properties.countrycode || f.properties.countrycode.toUpperCase() === 'EG').map(f => {
-        const p = f.properties || {}, g = f.geometry && f.geometry.coordinates || [0, 0];
-        const parts = [p.name, p.street, p.district || p.locality || p.city || p.state].filter(Boolean);
-        return { lat: +g[1], lng: +g[0], name: [...new Set(parts)].join(sep) || q };
+    // Professional modal helper (replaces browser prompt/alert for transfers & discounts)
+    let modalResolver = null;
+    function openModal({ title, desc, fields = [], confirmText, cancelText }) {
+      return new Promise(resolve => {
+        modalResolver = resolve;
+        $('#modalTitle').textContent = title || '';
+        $('#modalDesc').textContent = desc || '';
+        $('#modalConfirm').textContent = confirmText || T('confirm');
+        $('#modalCancel').textContent = cancelText || T('cancel');
+        $('#modalBody').innerHTML = fields.map(f =>
+          `<label class="mut">${X(f.label)}</label>
+           <input id="mf_${X(f.name)}" type="${X(f.type || 'text')}" value="${X(f.value ?? '')}" placeholder="${X(f.placeholder || '')}" />`
+        ).join('');
+        $('#uiModal').classList.add('open');
+        const first = $('#modalBody input');
+        if (first) first.focus();
       });
-      if (items.length) return items;
     }
-  } catch {}
-
-  try {
-    const j = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=${S.lang}&countrycodes=eg&q=${encodeURIComponent(q)}`)).json();
-    return j.map(x => ({ lat: +x.lat, lng: +x.lon, name: short(x.display_name) }));
-  } catch { return []; }
-}
-
-function triggerLiveSearch(target, val) {
-  S.sel = target;
-  if (target === 'from') S.fromText = val; else S.destText = val;
-  clearTimeout(searchTimer);
-  const q = val.trim();
-  if (!q) { S.res = null; S.resFor = null; S.searching = false; draw(1); return; }
-  S.resFor = target;
-  S.searching = true;
-  S.res = [];
-  draw(1);
-  searchTimer = setTimeout(async () => {
-    ensureMap();
-    bp && await bp;
-    const list = await search(q);
-    if ((target === 'from' ? S.fromText : S.destText).trim() !== q) return;
-    S.searching = false;
-    S.res = list;
-    S.resFor = target;
-    draw(1);
-  }, 300);
-}
-
-function mkr(k, p, ic) {
-  if (!map) return;
-  let m = LY[k];
-  const kind = typeof ic === 'number' ? 'car' : ic;
-  if (m && (!p || m.kind !== kind)) { G ? m.setMap(null) : map.removeLayer(m); delete LY[k]; m = null; }
-  if (!p) return;
-  const i = ICON(ic);
-  if (m) {
-    G ? m.setPosition(p) : m.setLatLng([p.lat, p.lng]);
-    if (m.ic !== i.u) { m.setIcon(gi(i)); m.ic = i.u; }
-    return;
-  }
-  m = G
-    ? new google.maps.Marker({ map, position: { lat: p.lat, lng: p.lng }, icon: gi(i), title: p.name || '' })
-    : L.marker([p.lat, p.lng], { icon: gi(i) }).addTo(map);
-  if (p.name && !G) m.bindTooltip(p.name);
-  m.kind = kind;
-  m.ic = i.u;
-  LY[k] = m;
-}
-
-async function route(a, b) {
-  if (!map) return;
-  const kill = () => { if (LY.rt) { G ? LY.rt.setMap(null) : map.removeLayer(LY.rt); delete LY.rt; } };
-  kill();
-  if (!a || !b) return;
-  const id = ++rid;
-  let pts = [[a.lat, a.lng], [b.lat, b.lng]];
-  let distKm = km_(a, b);
-  let durMin = Math.max(1, Math.round(distKm * 2.5));
-
-  try {
-    const j = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`)).json();
-    if (j && j.routes && j.routes[0]) {
-      pts = j.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
-      if (j.routes[0].distance) distKm = +(j.routes[0].distance / 1000).toFixed(1);
-      if (j.routes[0].duration) durMin = Math.max(1, Math.round(j.routes[0].duration / 60));
+    function closeModal(val) {
+      $('#uiModal').classList.remove('open');
+      if (modalResolver) {
+        const fn = modalResolver;
+        modalResolver = null;
+        fn(val);
+      }
     }
-  } catch {}
+    $('#modalClose').onclick = () => closeModal(null);
+    $('#modalCancel').onclick = () => closeModal(null);
+    $('#modalConfirm').onclick = () => {
+      const out = {};
+      $('#modalBody input').forEach(inp => {
+        out[inp.id.replace(/^mf_/, '')] = inp.value;
+      });
+      closeModal(out);
+    };
 
-  if (id !== rid) return;
-  kill();
-  LY.rt = G
-    ? new google.maps.Polyline({ map, path: pts.map(p => ({ lat: p[0], lng: p[1] })), strokeColor: '#0A6B5B', strokeWeight: 5 })
-    : L.polyline(pts, { color: '#0A6B5B', weight: 5 }).addTo(map);
+    const FB = { lat: 30.0444, lng: 31.2357 };
+    const here = () => S.loc || FB;
+    const kmStraight = (a, b) => {
+      const r = x => x * Math.PI / 180;
+      const q = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+      return +(12742 * Math.asin(Math.sqrt(q)) * 1.3).toFixed(1);
+    };
 
-  if (pre() && S.dest && Math.abs(a.lat - (S.from || here()).lat) < 0.02 && Math.abs(b.lat - S.dest.lat) < 0.02) {
-    const prevKm = S.routeKm, prevMin = S.routeMin;
-    S.routeKm = distKm;
-    S.routeMin = durMin;
-    if (prevKm !== distKm || prevMin !== durMin) {
-      S.fare = 0;
-      draw(1);
+    async function api(p, b) {
+      const r = await fetch((S.base || '') + '/api/' + p, {
+        method: b ? 'POST' : 'GET',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.tok },
+        body: b ? JSON.stringify(b) : undefined
+      });
+      const j = await r.json();
+      if (!r.ok) {
+        const e = new Error(j.error || 'Error');
+        e.code = r.status;
+        throw e;
+      }
+      return j;
     }
-  }
-}
 
-function setCam(ps, z) {
-  if (ps.length > 1) {
-    if (G) { const b = new google.maps.LatLngBounds(); ps.forEach(p => b.extend(p)); map.fitBounds(b, 50); }
-    else map.fitBounds(ps.map(p => [p.lat, p.lng]), { padding: [50, 50] });
-  } else if (ps.length) {
-    if (G) { map.setCenter(ps[0]); map.setZoom(z); }
-    else map.setView([ps[0].lat, ps[0].lng], z);
-  }
-}
+    // Map engine supporting TomTom Key with automatic fallback to Free Map (Leaflet / Carto / OSM)
+    let map = null, activeProvider = 'free', tomTomOk = false, LY = {}, rid = 0, ptm = null, searchTimer = null;
 
-function upMap() {
-  const m = S.me, on = !!m && m.role !== 'admin';
-  document.body.classList.toggle('mapon', on);
-  if (!on) return;
-  ensureMap();
-  if (!map) return;
-  if (!G) { map.invalidateSize(true); setTimeout(() => map && map.invalidateSize(true), 250); }
-  const t = S.trip, dr = m.role === 'driver', P = pre();
-  let pf = null, pt = null, car = null, ro = null, tg = null;
-  if (P) {
-    const f = S.from || here();
-    pf = S.sel === 'from' ? null : f;
-    pt = S.sel === 'dest' ? null : S.dest;
-    ro = f; tg = S.dest;
-  } else if (dr) {
-    car = here();
-    if (t) { const st = t.status === 'started'; pt = st ? t.dest : null; pf = st ? null : t.from; ro = car; tg = st ? t.dest : t.from; }
-  } else if (t) {
-    const st = t.status === 'started'; pf = st ? null : t.from; pt = t.dest; car = S.dloc;
-    if (t.status === 'open') { ro = t.from; tg = t.dest; }
-    else { ro = S.dloc; tg = st ? t.dest : t.from; }
-  }
-  mkr('pf', pf, 'from');
-  mkr('pt', pt, 'to');
-  mkr('car', car, dr ? (S.hd || 0) : (S.dhd || 0));
-  const nn = (P || (t && t.status === 'open' && !dr)) ? S.near || [] : [];
-  for (let i = 0; i < 15; i++) mkr('n' + i, nn[i], nn[i] ? (nn[i].hd || 0) : 0);
-  const cp = $('#cpin');
-  if (cp) {
-    cp.style.display = P ? 'block' : 'none';
-    if (P) {
-      const k = S.sel === 'from' ? 'from' : 'to';
-      if (cp.dataset.k !== k) { cp.dataset.k = k; cp.innerHTML = `<img src="${ICON(k).u}" width="34" height="44" alt="">`; }
+    function getTomTomKey() {
+      return String((S.cfg && S.cfg.tomtomKey) || '').trim();
     }
-  }
-  const ck = JSON.stringify([P ? S.sel : 0, pf, pt, t && t.status, !!S.gps, dr]);
-  if (ck !== S.ck) {
-    S.ck = ck;
-    if (P) setCam([S[S.sel] || S.from || here()], 16);
-    else setCam([pf, pt, car].filter(Boolean), 16);
-  }
-  const mv = !P && (dr || S.dloc), rk = JSON.stringify([tg, mv ? 0 : ro, t && t.status]);
-  if (rk !== S.rk || (mv && tg && Date.now() - S.rtt > 20000)) { S.rk = rk; S.rtt = Date.now(); route(ro, tg); }
-}
 
-let AC, ttsTimer, ttsQueue = [], activeTtsAudio;
-function unlockAudioAndVoices() {
-  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume().catch(() => {}); } catch {}
-  try { if ('speechSynthesis' in window && speechSynthesis.getVoices) speechSynthesis.getVoices(); } catch {}
-}
-function beep(k) {
-  try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-    if (AC.state === 'suspended') AC.resume().catch(() => {});
-    const q = { offer: [[660, .12], [880, .2]], status: [[740, .22]], msg: [[600, .08], [600, .08]], alert: [[880, .15], [660, .15], [880, .25]], ok: [[523, .1], [659, .1], [784, .22]] }[k] || [[700, .2]];
-    let t = AC.currentTime;
-    q.forEach(([f, d]) => {
-      const o = AC.createOscillator(), g = AC.createGain();
-      o.frequency.value = f; g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
-      o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d); t += d + .04;
-    });
-  } catch {}
-}
-function cleanSpeechText(raw) {
-  return String(raw || '').replace(/https?:\/\/\S+/gi, ' ').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}🔔🔊🔇💬📞📍🏁🚗💳💵📲🎁🚨✅❌⚠️🎉]/gu, ' ').replace(/\s+/g, ' ').trim();
-}
-async function speakWithCapacitorPlugin(txt) {
-  try {
-    const tts = window.Capacitor && window.Capacitor.Plugins && (window.Capacitor.Plugins.TextToSpeech || window.Capacitor.Plugins.TTS);
-    if (tts && typeof tts.speak === 'function') {
-      await tts.speak({ text: txt, lang: S.lang === 'en' ? 'en-US' : 'ar-EG', rate: 1.0, pitch: 1.0, volume: 1.0 });
-      return true;
+    async function verifyTomTomKey(key) {
+      if (!key) return false;
+      try {
+        const testUrl = `https://api.tomtom.com/search/2/geocode/Cairo.json?key=${encodeURIComponent(key)}&limit=1`;
+        const res = await fetch(testUrl);
+        return res.ok;
+      } catch {
+        return false;
+      }
     }
-  } catch {}
-  return false;
-}
-function speakWithWebSpeech(txt) {
-  return new Promise(resolve => {
-    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return resolve(false);
-    try {
-      const voices = speechSynthesis.getVoices ? speechSynthesis.getVoices() : [];
-      const arVoice = voices.find(v => /^ar\b/i.test(v.lang || '') || /arabic/i.test(v.name || ''));
-      if (/android/i.test(navigator.userAgent || '') && S.lang !== 'en' && !arVoice) return resolve(false);
-      try { speechSynthesis.cancel(); } catch {}
-      const u = new SpeechSynthesisUtterance(txt);
-      u.lang = S.lang === 'en' ? 'en-US' : (arVoice ? arVoice.lang : 'ar-EG');
-      if (S.lang !== 'en' && arVoice) u.voice = arVoice;
-      let done = false;
-      const fin = ok => { if (!done) { done = true; resolve(ok); } };
-      u.onend = () => fin(true); u.onerror = () => fin(false);
-      setTimeout(() => fin(false), Math.max(3000, txt.length * 110));
-      speechSynthesis.speak(u);
-    } catch { resolve(false); }
-  });
-}
-async function speakWithFallbackAudio(txt) {
-  try {
-    if (activeTtsAudio) { try { activeTtsAudio.pause(); } catch {} activeTtsAudio = null; }
-    const r = await fetch((S.base || '') + '/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: S.tok ? ('Bearer ' + S.tok) : '' },
-      body: JSON.stringify({ text: txt, lang: S.lang === 'en' ? 'en' : 'ar' })
-    });
-    if (!r.ok) return false;
-    const blob = await r.blob();
-    if (!blob || !blob.size) return false;
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-    activeTtsAudio = audio;
-    return await new Promise(resolve => {
-      const clean = () => { try { URL.revokeObjectURL(url); } catch {} };
-      audio.onended = () => { clean(); resolve(true); };
-      audio.onerror = () => { clean(); resolve(false); };
-      audio.play().catch(() => { clean(); resolve(false); });
-    });
-  } catch { return false; }
-}
-function drainTtsQueue() {
-  if (ttsTimer || !ttsQueue.length) return;
-  ttsTimer = setTimeout(async () => {
-    ttsTimer = null;
-    const item = ttsQueue.shift();
-    if (!item || !S.voice) return drainTtsQueue();
-    let spoke = await speakWithCapacitorPlugin(item);
-    if (!spoke && S.voice) spoke = await speakWithWebSpeech(item);
-    if (!spoke && S.voice) await speakWithFallbackAudio(item);
-    if (ttsQueue.length) drainTtsQueue();
-  }, 60);
-}
-function speakText(msg) {
-  if (!S.voice) return;
-  const clean = cleanSpeechText(msg);
-  if (!clean) return;
-  ttsQueue = [clean];
-  drainTtsQueue();
-}
-function ping(msg, k) {
-  const clean = cleanSpeechText(msg);
-  try { navigator.vibrate && navigator.vibrate(250); } catch {}
-  beep(k);
-  if (S.voice && clean) speakText(clean);
-  try {
-    const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
-    if (LN && LN.schedule) LN.schedule({ notifications: [{ id: Math.floor(Date.now() % 100000), title: T('brand'), body: msg }] });
-  } catch {}
-}
-function notify(m) {
-  const t = m.trip, s = t ? t.id + t.status : '', n = t && t.msgs ? t.msgs.length : 0, r = m.user.role, w = r === 'driver' ? 'd' : 'p', o = t && t.offers ? t.offers.length : 0;
-  let msg = null, k = 'status';
-  if (t) {
-    const last = t.msgs && t.msgs[n - 1];
-    if (s === lastN.s && n > (lastN.n || 0) && last && last.f !== w) { msg = (S.lang === 'en' ? 'New message: ' : 'رسالة جديدة: ') + last.t.slice(0, 40); k = 'msg'; }
-    else if (r === 'passenger' && s === lastN.s && o > (lastN.o || 0)) { const x = t.offers[o - 1]; msg = S.lang === 'en' ? `New offer from ${x.name} (${x.price} ${T('egp')})` : `وصلك عرض جديد من ${x.name} بسعر ${x.price} جنيه`; k = 'offer'; }
-    else if (r === 'passenger' && lastN.s && s !== lastN.s && t.status !== 'open') msg = ST_TXT(t.status);
-  } else if (lastN.st) {
-    if (!S.sc && (r === 'driver' ? ['accepted', 'arrived'] : ['accepted', 'arrived', 'started']).includes(lastN.st)) msg = S.lang === 'en' ? 'Trip cancelled' : 'الرحلة اتلغت';
-    S.sc = 0;
-  }
-  lastN = { s, n, o, st: t && t.status };
-  if (msg) ping(msg, k);
-}
 
-S.mo = S.mo || (() => { try { return JSON.parse(localStorage.wmo); } catch { return null; } })() || { type: 'roadmap', biz: true, med: true, sch: true, wor: true, tr: true };
-function lyHTML() {
-  const o = S.mo, b = (v, l) => `<button class="chip" aria-pressed="${o.type === v}" data-a="ly" data-b='{"k":"type","v":"${v}"}'>${l}</button>`;
-  return `<b>${T('mapType')}</b>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-      ${b('roadmap', T('mapAuto'))}${b('satellite', T('mapSat'))}${b('terrain', T('mapTer'))}${G ? b('hybrid', T('mapHyb')) : ''}
-    </div>
-    <div class="mut" style="margin-top:6px">${S.lang === 'en' ? 'Auto fallback to free map if key is missing or invalid.' : 'تبديل تلقائي للخريطة المجانية عند غياب المفتاح أو وجود خطأ.'}</div>`;
-}
-function lyDraw() { const p = $('#lyp'); if (p && !p.hidden) p.innerHTML = lyHTML(); }
-function applyLayers() {
-  if (!map) return;
-  const o = S.mo;
-  if (G) {
-    map.setMapTypeId(o.type);
-  } else {
-    if (LY.base) map.removeLayer(LY.base);
-    const ty = o.type === 'hybrid' ? 'satellite' : o.type;
-    const U = {
-      roadmap: ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', '© OpenStreetMap © CARTO'],
-      satellite: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Tiles © Esri'],
-      terrain: ['https://tile.opentopomap.org/{z}/{x}/{y}.png', '© OpenTopoMap']
-    }[ty] || ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', '© OpenStreetMap © CARTO'];
-    LY.base = L.tileLayer(U[0], { subdomains: 'abcd', maxZoom: ty === 'terrain' ? 17 : 20, attribution: U[1], crossOrigin: true }).addTo(map);
-    if (ty === 'roadmap') {
-      let fails = 0;
+    function addFreeBaseLayer(type) {
+      if (LY.base && typeof LY.base.remove === 'function') {
+        try { LY.base.remove(); } catch {}
+      }
+      const urls = {
+        roadmap: ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', '© OpenStreetMap © CARTO'],
+        satellite: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', '© Esri'],
+        terrain: ['https://tile.opentopomap.org/{z}/{x}/{y}.png', '© OpenTopoMap']
+      };
+      const pair = urls[type === 'hybrid' ? 'satellite' : (type || 'roadmap')] || urls.roadmap;
+      LY.base = L.tileLayer(pair[0], { subdomains: 'abcd', maxZoom: 19, attribution: pair[1], crossOrigin: true }).addTo(map);
       LY.base.on('tileerror', () => {
-        if (++fails >= 3 && LY.base && LY.base._url === U[0]) {
-          map.removeLayer(LY.base);
+        if (pair[0].indexOf('openstreetmap') === -1) {
+          try { LY.base.remove(); } catch {}
           LY.base = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-          LY.base.bringToBack();
         }
       });
     }
-    LY.base.bringToBack();
-  }
-}
 
-const DF = { all: () => 1, live: d => d.live, debt: d => d.debt > 0, pend: d => !d.approved, blocked: d => d.blocked };
-const DL = () => S.lang === 'en'
-  ? { all: 'All', live: 'Online', debt: 'Has Debt', pend: 'Pending', blocked: 'Blocked' }
-  : { all: 'الكل', live: 'متصل الآن', debt: 'عليه مديونية', pend: 'ينتظر الاعتماد', blocked: 'موقوف' };
-const admTabs = () => {
-  const en = S.lang === 'en';
-  return `<div class="tabs">
-    <button data-a="at" data-b='{"t":"main"}' aria-pressed="${S.at !== 'drivers'}">${en ? 'Overview' : 'نظرة عامة'}</button>
-    <button data-a="at" data-b='{"t":"drivers"}' aria-pressed="${S.at === 'drivers'}">${en ? 'Users' : 'المشتركين'}</button>
-  </div>`;
-};
-const rk = d => d.blocked ? 3 : !d.approved ? 2 : d.live ? 0 : 1;
-const qf = (x, q) => !q || [x.name, x.phone, x.car, x.plate].some(v => String(v || '').toLowerCase().includes(q));
-
-function admDrv() {
-  const a = S.adm; if (!a) return '';
-  const en = S.lang === 'en';
-  const v = S.dv || 'd';
-  const nd = a.users.filter(u => u.role === 'driver').length;
-  const np = a.users.filter(u => u.role === 'passenger').length;
-  return `<div class="tabs">
-    <button data-a="dview" data-b='{"v":"d"}' aria-pressed="${v === 'd'}">${en ? 'Drivers' : 'السواقين'} (${N(nd)})</button>
-    <button data-a="dview" data-b='{"v":"p"}' aria-pressed="${v === 'p'}">${en ? 'Passengers' : 'الركاب'} (${N(np)})</button>
-  </div>
-  <input id="dq" placeholder="${en ? 'Search name, phone, car...' : 'ابحث بالاسم أو الموبايل أو العربية'}" value="${X(S.dq || '')}" style="margin-bottom:8px">
-  ${v === 'd' ? admD(a) : admP(a)}`;
-}
-
-function admD(a) {
-  const en = S.lang === 'en', labels = DL();
-  const q = (S.dq || '').trim().toLowerCase();
-  const D = (a.drivers || []).slice().sort((x, y) => rk(x) - rk(y) || (y.seen || 0) - (x.seen || 0));
-  const f = S.df || 'all', rows = D.filter(DF[f]).filter(d => qf(d, q));
-  return `<div class="chips">${Object.keys(labels).map(k => `<button class="chip" aria-pressed="${f === k}" data-a="dfilter" data-b='{"f":"${k}"}'>${labels[k]} (${N(D.filter(DF[k]).length)})</button>`).join('')}</div>`
-    + rows.map(d => `<div class="offer">
-      <div class="row"><div class="grow"><b>${X(d.name)}</b> · <span dir="ltr">${X(d.phone)}</span><div class="mut">${X(d.car || '')} · ${X(d.plate || '')} · ${en ? 'Balance' : 'الرصيد'}: <b>${N(d.balance)} ${T('egp')}</b></div></div></div>
-      <div class="row" style="flex-wrap:wrap;margin-top:8px">
-        ${!d.approved ? btn('user', { id: d.id, approved: true }, en ? 'Approve' : 'اعتماد', 'btn sm') : ''}
-        <button class="btn sm ghost" data-a="topupopen" data-b='{"id":"${X(d.id)}","name":${JSON.stringify(d.name)},"bal":${Number(d.balance || 0)}}'>${en ? 'Add Balance' : 'شحن رصيد'}</button>
-        <button class="btn sm ghost" data-a="promoopen" data-b='{"id":"${X(d.id)}","name":${JSON.stringify(d.name)}}'>${en ? 'Grant Discount' : 'منح خصم'}</button>
-        ${btn('user', { id: d.id, blocked: !d.blocked }, d.blocked ? (en ? 'Unblock' : 'فك الحظر') : (en ? 'Block' : 'حظر'), 'btn sm ghost')}
-      </div>
-    </div>`).join('');
-}
-
-function admP(a) {
-  const en = S.lang === 'en';
-  const q = (S.dq || '').trim().toLowerCase();
-  const P_ = (a.passengers || []).filter(p => qf(p, q));
-  return P_.map(p => `<div class="offer">
-    <div class="row"><div class="grow"><b>${X(p.name)}</b> · <span dir="ltr">${X(p.phone)}</span><div class="mut">${en ? 'Wallet' : 'المحفظة'}: <b>${N(p.walletBalance || 0)} ${T('egp')}</b> · ${en ? 'Trips' : 'الرحلات'}: ${N(p.done)}</div></div></div>
-    <div class="row" style="flex-wrap:wrap;margin-top:8px">
-      <button class="btn sm" data-a="topwalletopen" data-b='{"id":"${X(p.id)}","name":${JSON.stringify(p.name)},"bal":${Number(p.walletBalance || 0)}}'>${en ? 'Top Up Wallet' : 'شحن المحفظة'}</button>
-      <button class="btn sm ghost" data-a="promoopen" data-b='{"id":"${X(p.id)}","name":${JSON.stringify(p.name)}}'>${en ? 'Grant Discount' : 'منح خصم'}</button>
-      ${btn('user', { id: p.id, blocked: !p.blocked }, p.blocked ? (en ? 'Unblock' : 'فك الحظر') : (en ? 'Block' : 'حظر'), 'btn sm ghost')}
-    </div>
-  </div>`).join('');
-}
-
-const dv = (id, d) => S.dr && S.dr[id] !== undefined ? S.dr[id] : (d ?? '');
-
-function tbDraw() {
-  const e = $('#tb');
-  if (!e) return;
-  const langBtn = `<button data-a="togglelang" aria-label="Language" title="Language">${S.lang === 'ar' ? 'EN' : 'ع'}</button>`;
-  const voiceBtn = `<button data-a="mute" aria-label="Voice" title="Voice">${S.voice ? '🔊' : '🔇'}</button>`;
-  const spBtn = (S.me && S.me.role !== 'admin') ? `<button data-a="spopen" aria-label="Support" title="Support">💬</button>` : '';
-  const x = langBtn + voiceBtn + spBtn;
-  if (e.dataset.h !== x) { e.dataset.h = x; e.innerHTML = x; }
-}
-
-function spShow() {
-  const p = $('#sp');
-  p.hidden = false;
-  p.innerHTML = `<div class="sph"><b>${T('supportBot')}</b><button data-a="spclose" style="font-size:18px">✕</button></div>
-    <div id="spl" class="spl"><div class="mut">${S.lang === 'en' ? 'How can we help you?' : 'كيف يمكننا مساعدتك اليوم؟'}</div></div>
-    <div class="row"><input id="spi" placeholder="${T('supportPh')}" style="margin:0"><button class="btn sm" data-a="spsend">${T('send')}</button></div>`;
-}
-
-document.onfocusin = e => {
-  const id = e.target && e.target.id;
-  if (id === 'inp_from' && S.sel !== 'from') { S.sel = 'from'; S.ck = ''; upMap(); }
-  if (id === 'inp_dest' && S.sel !== 'dest') { S.sel = 'dest'; S.ck = ''; upMap(); }
-};
-
-document.oninput = e => {
-  const i = e.target && e.target.id;
-  if (!i) return;
-  if (i === 'inp_from') return triggerLiveSearch('from', e.target.value);
-  if (i === 'inp_dest') return triggerLiveSearch('dest', e.target.value);
-  if (i === 'dq') { S.dq = e.target.value; draw(1); return; }
-  if (/^c[A-Za-z0-9_]+$/.test(i)) { (S.dr = S.dr || {})[i] = e.target.value; return; }
-  if (S.tx && (i === 'tx_amt' || i === 'tx_pct' || i === 'tx_trips' || i === 'tx_note')) {
-    if (i === 'tx_amt') S.tx.amount = e.target.value;
-    if (i === 'tx_pct') S.tx.pct = e.target.value;
-    if (i === 'tx_trips') S.tx.trips = e.target.value;
-    if (i === 'tx_note') S.tx.note = e.target.value;
-    renderTxModal();
-  }
-};
-
-document.onkeydown = e => {
-  if (e.key === 'Enter' && /^(cm|spi)$/.test(e.target.id)) {
-    const b = e.target.closest('.row').querySelector('[data-a]');
-    b && b.click();
-  }
-};
-
-const shrink = f => new Promise((ok, no) => {
-  const u = URL.createObjectURL(f), i = new Image();
-  i.onload = () => {
-    const s = Math.min(1, 1280 / Math.max(i.width, i.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(i.width * s);
-    c.height = Math.round(i.height * s);
-    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
-    URL.revokeObjectURL(u);
-    ok({ url: c.toDataURL('image/jpeg', .72), w: c.width, h: c.height });
-  };
-  i.onerror = () => no(new Error('Invalid image'));
-  i.src = u;
-});
-
-async function buildPdf(fl) {
-  const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-  const L_ = ['1 - Personal photo', '2 - ID front', '3 - ID back', '4 - Driver license', '5 - Car license', '6 - Car front', '7 - Car back'];
-  for (let i = 0; i < fl.length; i++) {
-    const im = await shrink(fl[i]);
-    if (i) pdf.addPage();
-    pdf.setFontSize(12);
-    pdf.text(L_[i], 10, 12);
-    const w = 190, hh = Math.min(255, w * im.h / im.w), ww = hh * im.w / im.h;
-    pdf.addImage(im.url, 'JPEG', 10, 18, ww, hh);
-  }
-  return pdf.output('datauristring').split(',')[1];
-}
-
-document.onclick = async e => {
-  unlockAudioAndVoices();
-  if (!S.gps || (!S.micOk && !micPrompted)) requestPermissionsSequentiallyOnTap();
-  const cl = e.target.closest('[data-call]');
-  if (cl && S.tok) api('calllog', { tid: cl.dataset.call }).catch(() => {});
-  const b = e.target.closest('[data-a]');
-  if (!b) return;
-  const a = b.dataset.a;
-  const d = b.dataset.b ? JSON.parse(b.dataset.b) : {};
-  const v = i => { const el = $('#' + i); return el ? el.value : undefined; };
-
-  try {
-    if (a === 'togglelang') {
-      S.lang = S.lang === 'ar' ? 'en' : 'ar';
-      try { localStorage.wlang = S.lang; } catch {}
-      applyLangDir();
-      S.ck = '';
-      return draw(1);
-    }
-    if (a === 'mode') { S.mode = d.m; return draw(1); }
-    if (a === 'role') { S.role = d.r; return draw(1); }
-    if (a === 'set') { Object.assign(S, d); if ('ti' in d) S.fare = 0; return draw(1); }
-    if (a === 'fare') { S.fare = Math.min(S.cap || 1e9, Math.max(S.flo || 10, (S.fare || S.flo || 10) + d.v)); return draw(1); }
-    if (a === 'logout') { S.tok = ''; S.me = null; try { localStorage.wt = ''; } catch {} return draw(1); }
-    if (a === 'resetopen') { S.resetMode = 1; return draw(1); }
-    if (a === 'resetback') { S.resetMode = 0; return draw(1); }
-    if (a === 'resetrequest') {
-      const phone = v('rp_phone');
-      if (!phone) throw new Error(S.lang === 'en' ? 'Enter phone number' : 'اكتب رقم الموبايل');
-      const r = await api('password/request', { phone });
-      S.rpPhone = phone;
-      alert(r.message || 'OK');
-      return draw(1);
-    }
-    if (a === 'resetconfirm') {
-      const phone = v('rp_phone'), code = v('rp_code'), pin = v('rp_pin');
-      if (!phone || !code || !pin) throw new Error(S.lang === 'en' ? 'Fill all fields' : 'اكتب رقم الموبايل والكود وكلمة السر الجديدة');
-      await api('password/confirm', { phone, code, pin });
-      alert(S.lang === 'en' ? 'PIN updated. Please sign in.' : 'تم تغيير كلمة السر. سجل دخولك بكلمة السر الجديدة.');
-      S.resetMode = 0;
-      return draw(1);
-    }
-    if (a === 'toggleoffer') { await api('admin/cfg', { [d.k]: !!d.v }); return poll(); }
-    if (a === 'auth') {
-      const isSignup = S.mode === 'up';
-      const r = await api(isSignup ? 'register' : 'login', {
-        phone: v('f_phone'), pin: v('f_pin'), name: v('f_name'),
-        role: S.role, car: v('f_car'), plate: v('f_plate'), wallet: v('f_wallet'), ref: v('f_ref')
+    function addTomTomTileLayer(key, type) {
+      const style = type === 'satellite' || type === 'hybrid' ? 'satellite' : 'main';
+      const url = `https://api.tomtom.com/map/1/tile/basic/${style}/256/{z}/{x}/{y}.png?key=${encodeURIComponent(key)}`;
+      if (LY.base && typeof LY.base.remove === 'function') {
+        try { LY.base.remove(); } catch {}
+      }
+      let errors = 0;
+      LY.base = L.tileLayer(url, { maxZoom: 19, attribution: '© TomTom' }).addTo(map);
+      LY.base.on('tileerror', () => {
+        errors++;
+        if (errors >= 2) {
+          tomTomOk = false;
+          activeProvider = 'free';
+          addFreeBaseLayer(S.mo ? S.mo.type : 'roadmap');
+        }
       });
-      S.tok = r.token;
-      try { localStorage.wt = r.token; } catch {}
-      if (isSignup) {
-        try { localStorage.removeItem('wref'); } catch {}
-        await requestOffersAndDiscountsNotificationPermission();
-        requestMicrophonePermission(true);
-        requestLocationNow();
-        S.tab = 'home'; S.sel = 'dest'; S.dest = null; S.destText = ''; S.res = null;
-        alert(T('regDone'));
+    }
+
+    async function ensureMap() {
+      const el = $('#map');
+      if (!el || !window.L) return;
+      const c = here();
+      if (!map) {
+        map = L.map(el, { zoomControl: true, preferCanvas: true }).setView([c.lat, c.lng], 15);
+        map.on('dragend', () => { if (isPicking()) schedulePick(); });
+        map.on('click', e => { if (isPicking()) { map.panTo(e.latLng); schedulePick(); } });
+      }
+      const key = getTomTomKey();
+      const mapType = (S.mo && S.mo.type) || 'roadmap';
+      if (key) {
+        tomTomOk = await verifyTomTomKey(key);
+        if (tomTomOk) {
+          activeProvider = 'tomtom';
+          addTomTomTileLayer(key, mapType);
+        } else {
+          activeProvider = 'free';
+          addFreeBaseLayer(mapType);
+        }
       } else {
-        requestOffersAndDiscountsNotificationPermission();
-        requestMicrophonePermission(true);
-        requestLocationNow();
+        tomTomOk = false;
+        activeProvider = 'free';
+        addFreeBaseLayer(mapType);
       }
-      return poll();
+      setTimeout(() => { try { map.invalidateSize(true); } catch {} }, 120);
+      upMap();
     }
-    if (a === 'tab') { S.tab = d.t; S.hist = null; return poll(); }
-    if (a === 'clrfrom') { S.from = null; S.fromText = ''; S.res = null; S.resFor = null; S.sel = 'from'; S.routeKm = 0; S.routeMin = 0; S.fare = 0; S.ck = ''; S.rk = ''; draw(1); return upMap(); }
-    if (a === 'clrdest') { S.dest = null; S.destText = ''; S.res = null; S.resFor = null; S.sel = 'dest'; S.routeKm = 0; S.routeMin = 0; S.fare = 0; S.ck = ''; S.rk = ''; draw(1); return upMap(); }
-    if (a === 'mygps') { S.from = null; S.fromText = ''; S.res = null; S.resFor = null; S.ck = ''; S.rk = ''; requestLocationNow(); draw(1); return upMap(); }
-    if (a === 'pick') return setPoint(S.res[d.i], d.target);
-    if (a === 'nosup') return alert(S.lang === 'en' ? 'Support number is not set yet' : 'رقم الدعم الفني لسه ما اتضبطش من الإدارة');
-    if (a === 'cancel') { S.sc = 1; await api('cancel', d); return poll(); }
-    if (a === 'payopen') { S.paying = 1; return draw(1); }
-    if (a === 'payclose') { S.paying = 0; return draw(1); }
-    if (a === 'pay') { await api('pay', { amount: v('pa'), ref: v('pr') }); S.paying = 0; return poll(); }
-    if (a === 'lyt') { const p = $('#lyp'); p.hidden = !p.hidden; lyDraw(); return; }
-    if (a === 'ly') { S.mo[d.k] = d.v; try { localStorage.wmo = JSON.stringify(S.mo); } catch {} applyLayers(); lyDraw(); return; }
-    if (a === 'at') { S.at = d.t; S.ck = ''; draw(1); return upMap(); }
-    if (a === 'dfilter') { S.df = d.f; return draw(1); }
-    if (a === 'dview') { S.dv = d.v; return draw(1); }
-    if (a === 'mute') {
-      S.voice = !S.voice;
-      try { localStorage.wvoice = S.voice ? '1' : '0'; } catch {}
-      tbDraw();
-      return;
-    }
-    if (a === 'spopen') return spShow();
-    if (a === 'spclose') { $('#sp').hidden = true; return; }
-    if (a === 'spsend') {
-      const i = $('#spi'), spl = $('#spl'), txt = (i && i.value || '').trim();
-      if (!txt) return;
-      i.value = '';
-      spl.innerHTML += `<div class="msg me">${X(txt)}</div>`;
-      await api('ticket', { text: txt }).catch(() => {});
-      spl.innerHTML += `<div class="msg">${S.lang === 'en' ? 'Sent to support team.' : 'تم إرسال رسالتك لفريق الدعم.'}</div>`;
-      spl.scrollTop = spl.scrollHeight;
-      return;
-    }
-    if (a === 'share') {
-      if (navigator.share) { try { await navigator.share({ title: T('brand'), url: d.l }); return; } catch {} }
-      try { await navigator.clipboard.writeText(d.l); alert(S.lang === 'en' ? 'Copied!' : 'تم النسخ'); } catch { alert(d.l); }
-      return;
-    }
-    if (a === 'copy') {
-      try { await navigator.clipboard.writeText(d.t); alert(S.lang === 'en' ? 'Copied!' : 'تم النسخ'); } catch { alert(d.t); }
-      return;
-    }
-    if (a === 'rstar') {
-      const o = S.rs && S.rs.tid === d.tid ? S.rs : { n: 0, t: [] };
-      S.rs = { tid: d.tid, n: d.n, t: (o.n >= 4) === (d.n >= 4) ? o.t : [] };
-      return draw(1);
-    }
-    if (a === 'rtag') {
-      const o = S.rs; if (!o) return;
-      o.t = o.t.includes(d.w) ? o.t.filter(x => x !== d.w) : [...o.t, d.w];
-      return draw(1);
-    }
-    if (a === 'rate') { S.rs = null; await api('rate', d); alert(T('ratingDone')); return poll(); }
-    if (a === 'reup') { S.reup = 1; return draw(1); }
-    if (a === 'lostclose') { await api('lostclose', d); return poll(); }
-    if (a === 'docs') {
-      const fl = [1, 2, 3, 4, 5, 6, 7].map(i => $('#d' + i).files[0]);
-      if (fl.some(x => !x)) throw new Error(S.lang === 'en' ? 'Please select all 7 photos' : 'اختار الصور السبع كلها');
-      S.up = 1; draw(1);
-      try { await api('docs', { pdf: await buildPdf(fl) }); S.reup = 0; } finally { S.up = 0; }
-      return poll();
-    }
-    if (a === 'tttest') {
-      const key = (v('ctomtomKey') ?? (S.cfg && S.cfg.tomtomKey) ?? '').trim();
-      const ok = await verifyTomTomKey(key);
-      alert(ok
-        ? (S.lang === 'en' ? 'TomTom API key is valid and active.' : 'مفتاح TomTom صالح ويعمل بنجاح.')
-        : (S.lang === 'en' ? 'TomTom API key failed; free map fallback will be used.' : 'مفتاح TomTom غير صالح أو مفقود، وسيتم استخدام الخريطة المجانية تلقائيًا.'));
-      return;
-    }
-    if (a === 'gtest') {
-      const key = (v('cgoogleKey') ?? (S.cfg && S.cfg.googleKey) ?? '').trim();
-      const ok = await loadGoogle(key);
-      alert(ok
-        ? (S.lang === 'en' ? 'Google Maps API loaded.' : 'تم تحميل Google Maps بنجاح.')
-        : (S.lang === 'en' ? 'Google Maps unavailable; free map fallback will be used.' : 'تعذر تحميل Google Maps، وسيتم استخدام الخريطة المجانية تلقائيًا.'));
-      return;
-    }
-    if (a === 'txclose') { closeTxModal(); return; }
-    if (a === 'txpreset') {
-      if (!S.tx) return;
-      if (d.field === 'amt') S.tx.amount = d.val;
-      if (d.field === 'pct') S.tx.pct = d.val;
-      renderTxModal();
-      return;
-    }
-    if (a === 'txconfirm') {
-      const tx = S.tx; if (!tx) return;
-      if (tx.isPromo) {
-        const pct = v('tx_pct'), left = v('tx_trips'), noteTxt = v('tx_note');
-        await api('admin/promo', { id: tx.id, pct, left, note: noteTxt });
-        closeTxModal();
-        alert(S.lang === 'en' ? 'Discount granted.' : 'تم منح الخصم بنجاح');
-        return poll();
-      }
-      const amount = v('tx_amt'), noteTxt = v('tx_note');
-      if (tx.kind === 'topwallet') await api('admin/wallet', { id: tx.id, amount, note: noteTxt });
-      else if (tx.kind === 'topup') await api('admin/user', { id: tx.id, topup: amount, note: noteTxt });
-      else if (tx.kind === 'driver_to_pax') await api('wallet/transfer', { tid: tx.tid, amount, note: noteTxt });
-      closeTxModal();
-      alert(S.lang === 'en' ? 'Transfer completed.' : 'تم التحويل بنجاح');
-      return poll();
-    }
-    if (a === 'topwalletopen') {
-      return openTxModal({
-        kind: 'topwallet',
-        title: S.lang === 'en' ? `Top Up Wallet - ${d.name}` : `شحن محفظة الراكب - ${d.name}`,
-        subtitle: S.lang === 'en' ? 'Add funds to passenger wallet' : 'إضافة رصيد إلى محفظة الراكب',
-        amount: 50,
-        currentBalance: d.bal || 0,
-        deltaSign: 1,
-        id: d.id
-      });
-    }
-    if (a === 'topupopen') {
-      return openTxModal({
-        kind: 'topup',
-        title: S.lang === 'en' ? `Add Driver Balance - ${d.name}` : `شحن رصيد السائق - ${d.name}`,
-        subtitle: S.lang === 'en' ? 'Add balance to driver account' : 'إضافة رصيد إلى حساب السائق',
-        amount: 50,
-        currentBalance: d.bal || 0,
-        deltaSign: 1,
-        id: d.id
-      });
-    }
-    if (a === 'promoopen') {
-      return openTxModal({
-        isPromo: true,
-        title: S.lang === 'en' ? `Grant Discount - ${d.name}` : `منح خصم - ${d.name}`,
-        subtitle: S.lang === 'en' ? 'Set percentage and trip count' : 'تحديد نسبة الخصم وعدد الرحلات',
-        pct: 20,
-        trips: 3,
-        id: d.id
-      });
-    }
-    if (a === 'wallettransferopen') {
-      return openTxModal({
-        kind: 'driver_to_pax',
-        title: S.lang === 'en' ? `Transfer to ${d.pname || 'Passenger'}` : `تحويل لمحفظة الراكب ${d.pname || ''}`,
-        subtitle: S.lang === 'en' ? 'Transfer amount from your balance to passenger wallet' : 'تحويل مبلغ من رصيدك إلى محفظة الراكب',
-        amount: 20,
-        currentBalance: (S.me && S.me.balance) || 0,
-        deltaSign: -1,
-        tid: d.tid
-      });
-    }
-    if (a === 'go') {
-      const fPt = S.from || here();
-      const kmVal = S.routeKm && S.routeKm > 0 ? S.routeKm : km_(fPt, S.dest);
-      const minVal = S.routeMin && S.routeMin > 0 ? S.routeMin : Math.max(1, Math.round(kmVal * 2.5));
-      await api('trips', {
-        from: { ...fPt, name: S.fromText || fPt.name || (S.lang === 'en' ? 'Current location' : 'موقعي الحالي') },
-        to: S.dest,
-        type: S.ti,
-        fare: S.fare,
-        pay: S.pay,
-        routeKm: kmVal,
-        routeMin: minVal
-      });
-      S.dest = null; S.destText = ''; S.from = null; S.fromText = ''; S.res = null; S.resFor = null;
-      S.sel = 'dest'; S.fare = 0; S.routeKm = 0; S.routeMin = 0; S.ck = ''; S.rk = '';
-      return poll();
-    }
-    if (a === 'cfg') {
-      const o = {};
-      const keys = ['commission', 'minBalance', 'base', 'perKm', 'radius', 'maxRaise', 'discMax', 'googleKey', 'tomtomKey', 'support'];
-      keys.forEach(k => {
-        const x = v('c' + k);
-        if (x !== undefined && (x !== '' || ['perKm', 'googleKey', 'tomtomKey', 'support'].includes(k))) o[k] = x;
-      });
-      const r = await api('admin/cfg', o);
-      if (r && r.cfg) { S.cfg = r.cfg; if (S.adm) S.adm.cfg = r.cfg; }
-      S.gauth = 0; S.ttActive = ''; S.dr = {};
-      alert(S.lang === 'en' ? 'Settings saved.' : 'تم حفظ الإعدادات بنجاح');
-      return poll();
-    }
-    if (a === 'user') { await api('admin/user', d); return poll(); }
-    if (d.i) { d[d.k] = v(d.i); delete d.i; delete d.k; }
-    await api(a, d);
-    return poll();
-  } catch (err) {
-    alert(err.message);
-  }
-};
 
-applyLangDir();
-requestFirstLaunchPermissions();
-poll();
-setInterval(poll, 2500);
-</script>
+    function isPicking() {
+      return !!(S.me && S.me.role === 'passenger' && !S.trip && (S.tab || 'home') === 'home');
+    }
+
+    // Reverse geocoding supporting Arabic & English
+    async function reverseAddress(pt) {
+      const key = getTomTomKey();
+      if (key && tomTomOk) {
+        try {
+          const r = await fetch(`https://api.tomtom.com/search/2/reverseGeocode/${pt.lat},${pt.lng}.json?key=${encodeURIComponent(key)}&language=${S.lang === 'en' ? 'en-US' : 'ar-EG'}`);
+          if (r.ok) {
+            const j = await r.json();
+            const addr = j.addresses && j.addresses[0] && j.addresses[0].address && j.addresses[0].address.freeformAddress;
+            if (addr) return addr;
+          }
+        } catch {}
+      }
+      try {
+        const ph = await fetch(`https://photon.komoot.io/reverse?lat=${pt.lat}&lon=${pt.lng}`);
+        if (ph.ok) {
+          const pj = await ph.json();
+          const pr = pj.features && pj.features[0] && pj.features[0].properties;
+          if (pr) {
+            const name = S.lang === 'en' ? (pr.name || pr.street || pr.city) : (pr.name || pr.street || pr.city);
+            if (name) return [name, pr.district, pr.city].filter(Boolean).join(', ');
+          }
+        }
+      } catch {}
+      try {
+        const nom = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=${S.lang === 'en' ? 'en' : 'ar'}&lat=${pt.lat}&lon=${pt.lng}`);
+        if (nom.ok) {
+          const nj = await nom.json();
+          if (nj && nj.display_name) return nj.display_name.split(',').slice(0, 3).join(', ');
+        }
+      } catch {}
+      return S.lang === 'en' ? 'Pinned location' : 'موقع محدد على الخريطة';
+    }
+
+    function schedulePick() {
+      clearTimeout(ptm);
+      ptm = setTimeout(async () => {
+        if (!map) return;
+        const c = map.getCenter();
+        const pt = { lat: c.lat, lng: c.lng };
+        const name = await reverseAddress(pt);
+        const full = { ...pt, name };
+        if (S.sel === 'from') { S.from = full; S.fromText = name; }
+        else { S.dest = full; S.destText = name; }
+        S.fare = 0;
+        draw(1);
+        upMap();
+      }, 380);
+    }
+
+    // Place search supporting BOTH Arabic and English queries
+    async function searchPlaces(q) {
+      const c = here();
+      const key = getTomTomKey();
+      if (key && tomTomOk) {
+        try {
+          const url = `https://api.tomtom.com/search/2/search/${encodeURIComponent(q)}.json?key=${encodeURIComponent(key)}&lat=${c.lat}&lon=${c.lng}&countrySet=EG&limit=6`;
+          const r = await fetch(url);
+          if (r.ok) {
+            const j = await r.json();
+            const list = (j.results || []).map(item => ({
+              lat: item.position.lat,
+              lng: item.position.lon,
+              name: (item.poi && item.poi.name ? item.poi.name + ' - ' : '') + (item.address && item.address.freeformAddress ? item.address.freeformAddress : q)
+            }));
+            if (list.length) return list;
+          }
+        } catch {}
+      }
+      try {
+        const ph = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${c.lat}&lon=${c.lng}&limit=6`);
+        if (ph.ok) {
+          const pj = await ph.json();
+          const list = (pj.features || []).map(f => {
+            const g = (f.geometry && f.geometry.coordinates) || [c.lng, c.lat];
+            const p = f.properties || {};
+            return {
+              lat: Number(g[1]),
+              lng: Number(g[0]),
+              name: [p.name, p.street, p.city || p.state].filter(Boolean).join(', ') || q
+            };
+          });
+          if (list.length) return list;
+        }
+      } catch {}
+      try {
+        const nom = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=eg&q=${encodeURIComponent(q)}`);
+        if (nom.ok) {
+          const nj = await nom.json();
+          return (nj || []).map(x => ({ lat: Number(x.lat), lng: Number(x.lon), name: x.display_name }));
+        }
+      } catch {}
+      return [];
+    }
+
+    function triggerLiveSearch(target, val) {
+      S.sel = target;
+      if (target === 'from') S.fromText = val;
+      else S.destText = val;
+      clearTimeout(searchTimer);
+      const q = String(val || '').trim();
+      if (!q) { S.res = null; S.resFor = null; S.searching = false; draw(1); return; }
+      S.resFor = target;
+      S.searching = true;
+      S.res = [];
+      draw(1);
+      searchTimer = setTimeout(async () => {
+        const list = await searchPlaces(q);
+        if ((target === 'from' ? S.fromText : S.destText).trim() !== q) return;
+        S.searching = false;
+        S.res = list;
+        S.resFor = target;
+        draw(1);
+      }, 300);
+    }
+
+    // Route drawing + distance & duration calculation (used especially when perKm is empty/0)
+    async function drawAndMeasureRoute(a, b) {
+      if (LY.rt && typeof LY.rt.remove === 'function') {
+        try { LY.rt.remove(); } catch {}
+        LY.rt = null;
+      }
+      if (!a || !b) { S.kmRoute = 0; S.minsRoute = 0; return { km: 0, mins: 0 }; }
+      const idNum = ++rid;
+      let pts = [[a.lat, a.lng], [b.lat, b.lng]];
+      let km = kmStraight(a, b);
+      let mins = Math.max(2, +(km * 2.5).toFixed(1));
+
+      try {
+        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+        const res = await fetch(osrmUrl);
+        if (res.ok) {
+          const data = await res.json();
+          const rt = data.routes && data.routes[0];
+          if (rt && rt.geometry && Array.isArray(rt.geometry.coordinates)) {
+            pts = rt.geometry.coordinates.map(c => [c[1], c[0]]);
+            km = +(Number(rt.distance || 0) / 1000).toFixed(1) || km;
+            mins = Math.max(1, +(Number(rt.duration || 0) / 60).toFixed(1)) || mins;
+          }
+        }
+      } catch {}
+
+      if (idNum !== rid) return { km, mins };
+      S.kmRoute = km;
+      S.minsRoute = mins;
+      if (map && window.L) {
+        LY.rt = L.polyline(pts, { color: '#0A6B5B', weight: 5 }).addTo(map);
+        try { map.fitBounds(LY.rt.getBounds(), { padding: [36, 36] }); } catch {}
+      }
+      return { km, mins };
+    }
+
+    function setMarker(key, pt, label) {
+      if (!map || !window.L) return;
+      if (LY[key]) {
+        try { LY[key].remove(); } catch {}
+        delete LY[key];
+      }
+      if (!pt) return;
+      LY[key] = L.circleMarker([pt.lat, pt.lng], { radius: 8, color: '#0A6B5B', fillColor: '#0ea57a', fillOpacity: 0.9 }).addTo(map);
+      if (label) LY[key].bindTooltip(label);
+    }
+
+    function upMap() {
+      const m = S.me;
+      const show = !!(m && m.role !== 'admin');
+      document.body.classList.toggle('mapon', show);
+      if (!show) return;
+      if (!map) { ensureMap(); return; }
+      const f = S.from || here();
+      const d = S.dest;
+      setMarker('mFrom', f, S.lang === 'en' ? 'Pickup' : 'الانطلاق');
+      setMarker('mDest', d, S.lang === 'en' ? 'Destination' : 'الوجهة');
+      if (f && d) {
+        drawAndMeasureRoute(f, d).then(() => {
+          if (d && !S.fare) draw(1);
+        });
+      }
+    }
+
+    // VoIP call state (WebRTC + MediaRecorder + Admin recording upload)
+    let pc = null, localStream = null, remoteAudio = null, mediaRec = null, recChunks = [], recStart = 0, callTimer = null, lastSigTs = 0;
+
+    async function requestMicAccess() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+      try {
+        const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+        st.getTracks().forEach(t => t.stop());
+        S.micOk = true;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function startVoipCall(tripId) {
+      if (!tripId) return;
+      if (!navigator.mediaDevices || !window.RTCPeerConnection) {
+        alert(S.lang === 'en' ? 'VoIP is not supported on this browser.' : 'مكالمات VoIP غير مدعومة على هذا المتصفح.');
+        return;
+      }
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      S.micOk = true;
+      pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+      localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+
+      remoteAudio = new Audio();
+      remoteAudio.autoplay = true;
+      pc.ontrack = ev => {
+        if (ev.streams && ev.streams[0]) remoteAudio.srcObject = ev.streams[0];
+      };
+      pc.onicecandidate = ev => {
+        if (ev.candidate) {
+          api('call/signal', { tid: tripId, action: 'send', signal: { type: 'candidate', candidate: ev.candidate } }).catch(() => {});
+        }
+      };
+
+      // Start local recording so the call is saved for Admin review
+      try {
+        recChunks = [];
+        recStart = Date.now();
+        mediaRec = new MediaRecorder(localStream);
+        mediaRec.ondataavailable = e => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+        mediaRec.start(1000);
+      } catch {
+        mediaRec = null;
+      }
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await api('call/signal', { tid: tripId, action: 'send', signal: { type: 'offer', sdp: offer } });
+      S.activeCallTid = tripId;
+      draw(1);
+    }
+
+    async function endVoipCall(tripId) {
+      const tid = tripId || S.activeCallTid;
+      S.activeCallTid = null;
+      if (tid) api('call/signal', { tid, action: 'hangup' }).catch(() => {});
+
+      if (mediaRec && mediaRec.state !== 'inactive') {
+        await new Promise(resolve => {
+          mediaRec.onstop = resolve;
+          mediaRec.stop();
+        });
+        const blob = new Blob(recChunks, { type: mediaRec.mimeType || 'audio/webm' });
+        const durSec = Math.max(1, Math.round((Date.now() - (recStart || Date.now())) / 1000));
+        if (blob.size > 100 && tid) {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const b64 = String(reader.result || '').split(',')[1] || '';
+            api('call/record', { tid, audioBase64: b64, ext: 'webm', durationSec: durSec }).catch(() => {});
+          };
+          reader.readAsDataURL(blob);
+        }
+      }
+      mediaRec = null;
+      recChunks = [];
+
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+      }
+      if (pc) {
+        try { pc.close(); } catch {}
+        pc = null;
+      }
+      draw(1);
+    }
+
+    async function handleIncomingCallSignals(tripId, messages) {
+      if (!tripId || !Array.isArray(messages) || !messages.length) return;
+      for (const m of messages) {
+        const sig = m.signal;
+        if (!sig) continue;
+        if (sig.type === 'offer') {
+          if (!pc) {
+            const accept = confirm(S.lang === 'en' ? 'Incoming VoIP call. Answer?' : 'مكالمة صوتية VoIP واردة. هل تريد الرد؟');
+            if (!accept) continue;
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+            localStream.getTracks().forEach(tr => pc.addTrack(tr, localStream));
+            remoteAudio = new Audio();
+            remoteAudio.autoplay = true;
+            pc.ontrack = ev => { if (ev.streams && ev.streams[0]) remoteAudio.srcObject = ev.streams[0]; };
+            pc.onicecandidate = ev => {
+              if (ev.candidate) api('call/signal', { tid: tripId, action: 'send', signal: { type: 'candidate', candidate: ev.candidate } }).catch(() => {});
+            };
+            try {
+              recChunks = [];
+              recStart = Date.now();
+              mediaRec = new MediaRecorder(localStream);
+              mediaRec.ondataavailable = e => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+              mediaRec.start(1000);
+            } catch {}
+            S.activeCallTid = tripId;
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          await api('call/signal', { tid: tripId, action: 'send', signal: { type: 'answer', sdp: ans } });
+          draw(1);
+        } else if (sig.type === 'answer' && pc) {
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
+        } else if (sig.type === 'candidate' && pc && sig.candidate) {
+          try { await pc.addIceCandidate(new RTCIceCandidate(sig.candidate)); } catch {}
+        } else if (sig.type === 'hangup' && S.activeCallTid === tripId) {
+          await endVoipCall(tripId);
+        }
+      }
+    }
+
+    function tbDraw() {
+      const e = $('#tb');
+      if (!e) return;
+      e.innerHTML = `<button data-a="togglelang" aria-label="Language">${S.lang === 'ar' ? 'EN' : 'ع'}</button>`;
+    }
+
+    function computeFare(c, km, mins, typeIdx) {
+      const types = (c && c.types) || [{ m: 1 }, { m: 1.4 }, { m: 0.65 }];
+      const ty = types[typeIdx] || types[0] || { m: 1 };
+      const base = Number(c && c.base) || 12;
+      const perKm = Number(c && c.perKm) || 0;
+      const perMin = Number(c && c.perMin) || 0.75;
+      // When perKm is not set or 0, calculate from drawn route distance + duration
+      const raw = perKm > 0 ? (base + km * perKm) : (base + km * 5 + mins * perMin);
+      return Math.max(10, Math.round((raw * (ty.m || 1)) / 5) * 5);
+    }
+
+    function loginView() {
+      const isUp = S.mode === 'up';
+      return `<div class="card center">
+        <h2>${X(T('brand'))}</h2>
+        <div class="tabs">
+          <button data-a="mode" data-b='{"m":"in"}' aria-pressed="${!isUp}">${X(T('login'))}</button>
+          <button data-a="mode" data-b='{"m":"up"}' aria-pressed="${isUp}">${X(T('signup'))}</button>
+        </div>
+        ${isUp ? `
+          <div class="tabs">
+            <button data-a="role" data-b='{"r":"passenger"}' aria-pressed="${S.role === 'passenger'}">${X(T('passenger'))}</button>
+            <button data-a="role" data-b='{"r":"driver"}' aria-pressed="${S.role === 'driver'}">${X(T('driver'))}</button>
+          </div>
+          <input id="f_name" placeholder="${X(T('name'))}" />
+        ` : ''}
+        <input id="f_phone" placeholder="${X(T('phone'))}" />
+        <input id="f_pin" type="password" placeholder="${X(T('pin'))}" />
+        ${isUp && S.role === 'driver' ? `
+          <input id="f_car" placeholder="${X(T('car'))}" />
+          <input id="f_plate" placeholder="${X(T('plate'))}" />
+          <input id="f_wallet" placeholder="${X(T('wallet'))}" />
+        ` : ''}
+        ${isUp ? `<input id="f_ref" placeholder="${X(T('refCode'))}" />` : ''}
+        <button class="btn" data-a="auth">${X(isUp ? T('createAcc') : T('enter'))}</button>
+      </div>`;
+    }
+
+    function paxView() {
+      const t = S.trip;
+      if (t) {
+        const inCall = S.activeCallTid === t.id;
+        return `<div class="card">
+          <h3>${X(t.status)}</h3>
+          <div class="mut">${X(t.fromName || '')} → ${X(t.to)}</div>
+          <div class="price" style="margin:6px 0">${N(t.price)} ${X(T('egp'))}</div>
+          ${t.did ? `
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <button class="btn sm" data-a="${inCall ? 'voip_end' : 'voip_start'}" data-b='{"tid":"${X(t.id)}"}'>
+                ${inCall ? '⏹ ' + X(T('voipEnd')) : '🎙️ ' + X(T('voipCall'))}
+              </button>
+              <a class="btn sm ghost" href="tel:${X(t.dphone || '')}">📞</a>
+            </div>
+          ` : ''}
+          ${['open', 'accepted', 'arrived'].includes(t.status) ? `<button class="btn ghost" data-a="cancel" data-b='{"tid":"${X(t.id)}"}'>${X(T('cancelOrder'))}</button>` : ''}
+        </div>`;
+      }
+      const c = S.cfg || {};
+      const f = S.from || here();
+      const d = S.dest;
+      const km = d ? (S.kmRoute || kmStraight(f, d)) : 0;
+      const mins = d ? (S.minsRoute || Math.max(2, +(km * 2.5).toFixed(1))) : 0;
+      const sug = d ? computeFare(c, km, mins, S.ti) : 0;
+      if (d && !S.fare) S.fare = sug;
+
+      return `
+        <div class="card">
+          <div class="row">
+            <div class="grow"><b>${X(T('walletTitle'))}</b><div class="mut">${X(T('walletSub'))}</div></div>
+            <div class="price">${N(S.me.walletBalance || 0)} ${X(T('egp'))}</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="fld-box ${S.sel === 'from' ? 'active' : ''}">
+            <input id="inp_from" class="fld-inp" value="${X(S.fromText ?? (S.from ? S.from.name : ''))}" placeholder="${X(T('fromPh'))}" />
+            <button class="btn sm ghost" data-a="mygps">${X(T('myLoc'))}</button>
+          </div>
+          ${S.resFor === 'from' ? `<div class="res-list">${(S.res || []).map((r, i) => `<button class="res" data-a="pick" data-b='{"target":"from","i":${i}}'>${X(r.name)}</button>`).join('') || `<div class="mut" style="padding:8px">${X(S.searching ? T('searching') : T('noRes'))}</div>`}</div>` : ''}
+
+          <div class="fld-box ${S.sel === 'dest' ? 'active' : ''}">
+            <input id="inp_dest" class="fld-inp" value="${X(S.destText ?? (d ? d.name : ''))}" placeholder="${X(T('destPh'))}" />
+          </div>
+          ${S.resFor === 'dest' ? `<div class="res-list">${(S.res || []).map((r, i) => `<button class="res" data-a="pick" data-b='{"target":"dest","i":${i}}'>${X(r.name)}</button>`).join('') || `<div class="mut" style="padding:8px">${X(S.searching ? T('searching') : T('noRes'))}</div>`}</div>` : ''}
+
+          ${d ? `
+            <div class="mut" style="margin:6px 0">${X(T('km'))}: <b>${N(km)}</b> · ${X(T('mins'))}: <b>${N(mins)}</b></div>
+            <div class="st">
+              <button class="btn sm ghost" data-a="fare" data-b='{"v":-5}'>-</button>
+              <div class="price">${N(S.fare || sug)} ${X(T('egp'))}</div>
+              <button class="btn sm ghost" data-a="fare" data-b='{"v":5}'>+</button>
+            </div>
+            <button class="btn" data-a="go">${X(T('requestTrip'))}</button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function driverView() {
+      const m = S.me, t = S.trip;
+      if (t) {
+        const inCall = S.activeCallTid === t.id;
+        const nextMap = { accepted: 'arrived', arrived: 'started', started: 'completed' };
+        const nx = nextMap[t.status];
+        return `<div class="card">
+          <h3>${X(t.pname)} · ${N(t.price)} ${X(T('egp'))}</h3>
+          <div class="mut">${X(t.fromName || '')} → ${X(t.to)}</div>
+          <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+            <button class="btn sm" data-a="${inCall ? 'voip_end' : 'voip_start'}" data-b='{"tid":"${X(t.id)}"}'>
+              ${inCall ? '⏹ ' + X(T('voipEnd')) : '🎙️ ' + X(T('voipCall'))}
+            </button>
+            ${nx ? `<button class="btn sm" data-a="status" data-b='{"tid":"${X(t.id)}","status":"${nx}"}'>${X(nx)}</button>` : ''}
+          </div>
+        </div>`;
+      }
+      const list = (S.open && S.open.list) || [];
+      return `
+        <button class="btn ${m.online ? 'off' : ''}" data-a="online" data-b='{"on":${!m.online}}'>${X(m.online ? T('stopOnline') : T('startOnline'))}</button>
+        <div style="margin-top:10px">
+          ${list.map(o => `<div class="offer">
+            <div class="row"><div class="grow"><b>${X(o.pname)}</b><div class="mut">${X(o.fromName)} → ${X(o.to)} (${N(o.km)} ${X(T('km'))})</div></div><div class="pr">${N(o.fare)} ${X(T('egp'))}</div></div>
+            <button class="btn sm" style="margin-top:6px" data-a="take" data-b='{"tid":"${X(o.id)}"}'>Accept</button>
+          </div>`).join('')}
+        </div>
+      `;
+    }
+
+    function adminView() {
+      const a = S.adm;
+      if (!a) return '';
+      const c = a.cfg || {};
+      const tripsHtml = (a.trips || []).slice(0, 20).map(tr => {
+        const recs = (tr.recordings || []).map(rc => `
+          <div style="margin-top:4px">
+            <span class="mut">🎙️ ${X(rc.from === 'p' ? 'Passenger' : 'Driver')} (${N(rc.durationSec)}s)</span>
+            <audio controls src="${X((S.base || '') + '/api/admin/call-audio/' + encodeURIComponent(rc.fileName))}" style="height:28px;max-width:220px;vertical-align:middle"></audio>
+          </div>
+        `).join('');
+        return `<div class="offer">
+          <div class="row"><div class="grow"><b>${X(tr.pname)} → ${X(tr.to)}</b><div class="mut">${X(tr.status)} · ${N(tr.km)} ${X(T('km'))}</div></div><div class="pr">${N(tr.price || tr.fare)} ${X(T('egp'))}</div></div>
+          ${recs}
+        </div>`;
+      }).join('');
+
+      const usersHtml = (a.users || []).map(u => `
+        <div class="sw-row">
+          <div class="grow">
+            <b>${X(u.name)}</b> <span class="mut">(${X(u.phone)} · ${X(u.role)})</span>
+            <div class="mut">Bal: ${N(u.balance)} | Wallet: ${N(u.walletBalance)}</div>
+          </div>
+          <div class="row" style="gap:4px">
+            ${u.role === 'passenger' ? `
+              <button class="btn sm" data-a="m_promo" data-b='{"id":"${X(u.id)}"}'>% Promo</button>
+              <button class="btn sm" data-a="m_wallet" data-b='{"id":"${X(u.id)}"}'>+ Wallet</button>
+            ` : `
+              <button class="btn sm" data-a="m_topup" data-b='{"id":"${X(u.id)}"}'>+ Bal</button>
+            `}
+          </div>
+        </div>
+      `).join('');
+
+      return `
+        <div class="card">
+          <h3>${X(T('adminPanel'))}</h3>
+          <label class="mut">TomTom API Key</label>
+          <input id="c_tomtomKey" value="${X(c.tomtomKey || '')}" placeholder="Enter TomTom API Key" />
+          <div class="row" style="gap:6px">
+            <button class="btn sm" data-a="save_tomtom">${X(T('saveCfg'))}</button>
+            <button class="btn sm ghost" data-a="test_tomtom">${X(T('testTomTom'))}</button>
+          </div>
+        </div>
+        <div class="card">
+          <h4>${X(T('subscribers'))}</h4>
+          ${usersHtml}
+        </div>
+        <div class="card">
+          <h4>Trips & VoIP Recordings</h4>
+          ${tripsHtml}
+        </div>
+      `;
+    }
+
+    function draw(force) {
+      applyLangDir();
+      tbDraw();
+      document.body.classList.toggle('wide', !!(S.me && S.me.role === 'admin'));
+      const activeEl = document.activeElement;
+      const focusState = activeEl && activeEl.id ? { id: activeEl.id, pos: activeEl.selectionStart } : null;
+
+      let html = '';
+      if (!S.tok || !S.me) {
+        html = loginView();
+      } else {
+        html = `<div class="top"><b>${X(T('brand'))}</b><span class="grow">${X(S.me.name)}</span><button class="btn sm ghost" data-a="logout">${X(T('logout'))}</button></div>`;
+        if (S.me.role === 'passenger') html += paxView();
+        else if (S.me.role === 'driver') html += driverView();
+        else if (S.me.role === 'admin') html += adminView();
+      }
+
+      if (!force && html === S.lastHtml) return;
+      S.lastHtml = html;
+      $('#v').innerHTML = html;
+
+      if (focusState) {
+        const el = document.getElementById(focusState.id);
+        if (el) {
+          el.focus();
+          try { el.setSelectionRange(focusState.pos, focusState.pos); } catch {}
+        }
+      }
+    }
+
+    document.oninput = e => {
+      const id = e.target && e.target.id;
+      if (id === 'inp_from') triggerLiveSearch('from', e.target.value);
+      else if (id === 'inp_dest') triggerLiveSearch('dest', e.target.value);
+    };
+
+    document.onclick = async e => {
+      const btn = e.target.closest('[data-a]');
+      if (!btn) return;
+      const act = btn.dataset.a;
+      const d = btn.dataset.b ? JSON.parse(btn.dataset.b) : {};
+      const val = id => ($(id) ? $(id).value : '');
+
+      try {
+        if (act === 'togglelang') {
+          S.lang = S.lang === 'ar' ? 'en' : 'ar';
+          localStorage.wlang = S.lang;
+          applyLangDir();
+          draw(1);
+          return;
+        }
+        if (act === 'mode') { S.mode = d.m; return draw(1); }
+        if (act === 'role') { S.role = d.r; return draw(1); }
+        if (act === 'logout') { S.tok = ''; S.me = null; localStorage.wt = ''; return draw(1); }
+        if (act === 'auth') {
+          const isUp = S.mode === 'up';
+          const r = await api(isUp ? 'register' : 'login', {
+            phone: val('#f_phone'), pin: val('#f_pin'), name: val('#f_name'),
+            role: S.role, car: val('#f_car'), plate: val('#f_plate'),
+            wallet: val('#f_wallet'), ref: val('#f_ref')
+          });
+          S.tok = r.token;
+          localStorage.wt = r.token;
+          await requestMicAccess();
+          return poll();
+        }
+        if (act === 'mygps') {
+          S.from = null; S.fromText = '';
+          if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(p => {
+              S.loc = { lat: p.coords.latitude, lng: p.coords.longitude };
+              S.gps = 1;
+              if (map) map.setView([S.loc.lat, S.loc.lng], 15);
+              draw(1);
+              upMap();
+            });
+          }
+          return;
+        }
+        if (act === 'pick') {
+          const item = (S.res || [])[d.i];
+          if (!item) return;
+          if (d.target === 'from') { S.from = item; S.fromText = item.name; S.sel = 'dest'; }
+          else { S.dest = item; S.destText = item.name; }
+          S.res = null; S.resFor = null; S.fare = 0;
+          draw(1);
+          upMap();
+          return;
+        }
+        if (act === 'fare') {
+          S.fare = Math.max(10, (S.fare || 10) + Number(d.v || 0));
+          return draw(1);
+        }
+        if (act === 'go') {
+          const f = S.from || here();
+          await api('trips', {
+            from: f, to: S.dest, type: S.ti,
+            km: S.kmRoute || kmStraight(f, S.dest),
+            mins: S.minsRoute || 0,
+            fare: S.fare, pay: S.pay
+          });
+          S.dest = null; S.destText = ''; S.fare = 0; S.kmRoute = 0; S.minsRoute = 0;
+          return poll();
+        }
+        if (act === 'online') { await api('online', { on: !!d.on }); return poll(); }
+        if (act === 'take') { await api('take', { tid: d.tid }); return poll(); }
+        if (act === 'status') { await api('status', { tid: d.tid, status: d.status }); return poll(); }
+        if (act === 'cancel') { await api('cancel', { tid: d.tid }); return poll(); }
+        if (act === 'voip_start') { await startVoipCall(d.tid); return; }
+        if (act === 'voip_end') { await endVoipCall(d.tid); return; }
+        if (act === 'save_tomtom') {
+          const key = val('#c_tomtomKey').trim();
+          const res = await api('admin/cfg', { tomtomKey: key });
+          if (res && res.cfg) S.cfg = res.cfg;
+          await ensureMap();
+          alert(S.lang === 'en' ? 'TomTom key saved' : 'تم حفظ مفتاح TomTom');
+          return poll();
+        }
+        if (act === 'test_tomtom') {
+          const key = val('#c_tomtomKey').trim() || getTomTomKey();
+          const ok = await verifyTomTomKey(key);
+          alert(ok ? (S.lang === 'en' ? 'TomTom key is valid. Map active.' : 'المفتاح سليم والخريطة تعمل.')
+                   : (S.lang === 'en' ? 'Key issue detected. Fallback free map active.' : 'يوجد مشكلة في المفتاح وسيتم استخدام الخريطة المجانية تلقائياً.'));
+          await ensureMap();
+          return;
+        }
+        if (act === 'm_promo') {
+          const res = await openModal({
+            title: S.lang === 'en' ? 'Grant Discount' : 'منح خصم للراكب',
+            fields: [
+              { name: 'pct', label: S.lang === 'en' ? 'Discount %' : 'نسبة الخصم %', type: 'number', value: '20' },
+              { name: 'left', label: S.lang === 'en' ? 'Trips Count' : 'عدد الرحلات', type: 'number', value: '3' }
+            ]
+          });
+          if (!res) return;
+          await api('admin/promo', { id: d.id, pct: res.pct, left: res.left });
+          return poll();
+        }
+        if (act === 'm_wallet') {
+          const res = await openModal({
+            title: S.lang === 'en' ? 'Top Up Passenger Wallet' : 'شحن محفظة الراكب',
+            fields: [{ name: 'amount', label: S.lang === 'en' ? 'Amount (EGP)' : 'المبلغ (ج.م)', type: 'number', value: '50' }]
+          });
+          if (!res) return;
+          await api('admin/wallet', { id: d.id, amount: res.amount });
+          return poll();
+        }
+        if (act === 'm_topup') {
+          const res = await openModal({
+            title: S.lang === 'en' ? 'Top Up Driver Balance' : 'شحن رصيد السائق',
+            fields: [{ name: 'topup', label: S.lang === 'en' ? 'Amount (EGP)' : 'المبلغ (ج.م)', type: 'number', value: '50' }]
+          });
+          if (!res) return;
+          await api('admin/user', { id: d.id, topup: res.topup });
+          return poll();
+        }
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+
+    async function poll() {
+      if (!S.tok) { draw(1); return; }
+      try {
+        const m = await api('me');
+        S.me = m.user;
+        S.cfg = m.cfg;
+        S.trip = m.trip;
+        if (m.callSig && Array.isArray(m.callSig.messages) && m.trip) {
+          const fresh = m.callSig.messages.filter(x => x.ts > lastSigTs);
+          if (fresh.length) {
+            lastSigTs = Math.max(...fresh.map(x => x.ts));
+            await handleIncomingCallSignals(m.trip.id, fresh);
+          }
+        }
+        if (S.me.role === 'driver') S.open = await api('open');
+        if (S.me.role === 'admin') S.adm = await api('admin');
+        draw();
+        if (S.me.role !== 'admin') ensureMap();
+      } catch (e) {
+        if (e.code === 401) { S.tok = ''; S.me = null; localStorage.wt = ''; }
+        draw(1);
+      }
+    }
+
+    if (navigator.geolocation) {
+      navigator.geolocation.watchPosition(p => {
+        S.loc = { lat: p.coords.latitude, lng: p.coords.longitude };
+        S.gps = 1;
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
+    }
+
+    draw(1);
+    poll();
+    setInterval(poll, 2500);
+  </script>
 </body>
 </html>
