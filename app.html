@@ -88,7 +88,7 @@ const FB={lat:30.0444,lng:31.2357},here=()=>S.loc||FB;
 const brg=(a,b)=>{const r=x=>x*Math.PI/180,y=Math.sin(r(b.lng-a.lng))*Math.cos(r(b.lat)),x=Math.cos(r(a.lat))*Math.sin(r(b.lat))-Math.sin(r(a.lat))*Math.cos(r(b.lat))*Math.cos(r(b.lng-a.lng));return(Math.atan2(y,x)*180/Math.PI+360)%360};
 const km_=(a,b)=>{const r=x=>x*Math.PI/180,q=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return +(12742*Math.asin(Math.sqrt(q))*1.3).toFixed(1)};
 
-let geoWatchStarted=false,firstPermPrompted=false,micPrompted=false;
+let geoWatchStarted=false,locPrompted=false,micPrompted=false,notifPrompted=false,permBusy=false;
 function onGeoPosition(p){
  const n={lat:p.coords.latitude,lng:p.coords.longitude},hd=p.coords.heading;
  if(hd!=null&&!isNaN(hd))S.hd=hd;
@@ -103,12 +103,19 @@ function startGeoWatch(){
 }
 function requestLocationNow(){
  if(!navigator.geolocation)return;
- navigator.geolocation.getCurrentPosition(onGeoPosition,()=>{},{enableHighAccuracy:true,timeout:10000,maximumAge:0});
  startGeoWatch();
+ if(locPrompted)return;
+ locPrompted=true;
+ navigator.geolocation.getCurrentPosition(
+  p=>{onGeoPosition(p)},
+  ()=>{},
+  {enableHighAccuracy:true,timeout:10000,maximumAge:0}
+ );
 }
 async function requestOffersAndDiscountsNotificationPermission(){
- if(!('Notification' in window))return;
+ if(!('Notification' in window)||notifPrompted)return;
  if(Notification.permission==='default'){
+  notifPrompted=true;
   try{await Notification.requestPermission()}catch{}
  }
 }
@@ -122,15 +129,22 @@ async function requestMicrophonePermission(force){
   stream.getTracks().forEach(tr=>tr.stop());
  }catch{}
 }
-async function requestFirstLaunchPermissions(force){
- if(firstPermPrompted&&!force)return;
+async function requestPermissionsSequentiallyOnTap(){
+ if(permBusy)return;
+ permBusy=true;
+ try{
+  if(!S.gps){requestLocationNow();return}
+  if(!S.micOk&&!micPrompted){await requestMicrophonePermission(false);return}
+  if('Notification' in window&&Notification.permission==='default'){await requestOffersAndDiscountsNotificationPermission()}
+ }finally{
+  permBusy=false;
+ }
+}
+async function requestFirstLaunchPermissions(){
  const seenFirst=localStorage.getItem('w_first_open_done')==='1';
- if(!seenFirst||force){
-  firstPermPrompted=true;
+ if(!seenFirst){
   try{localStorage.setItem('w_first_open_done','1')}catch{}
   requestLocationNow();
-  await requestOffersAndDiscountsNotificationPermission();
-  await requestMicrophonePermission(force);
  }else{
   startGeoWatch();
  }
@@ -358,21 +372,134 @@ function upMap(){const m=S.me,on=!!m&&m.role!=='admin';document.body.classList.t
  const mv=!P&&(dr||S.dloc),rk=JSON.stringify([tg,mv?0:ro,t&&t.status]);
  if(rk!==S.rk||(mv&&tg&&Date.now()-S.rtt>20000)){S.rk=rk;S.rtt=Date.now();route(ro,tg)}}
 
-let AC;
-function beep(k){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();const q={offer:[[660,.12],[880,.2]],status:[[740,.22]],msg:[[600,.08],[600,.08]],alert:[[880,.15],[660,.15],[880,.25]],ok:[[523,.1],[659,.1],[784,.22]]}[k]||[[700,.2]];let t=AC.currentTime;q.forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d);t+=d+.04})}catch{}}
-function speakText(msg){
+let AC,ttsTimer,ttsQueue=[];
+function unlockAudioAndVoices(){
  try{
-  if(!S.voice||!window.speechSynthesis)return;
-  const u=new SpeechSynthesisUtterance(String(msg||''));
-  u.lang='ar-EG';
-  const voices=speechSynthesis.getVoices?speechSynthesis.getVoices():[];
-  const arVoice=voices.find(v=>/^ar/i.test(v.lang||''))||voices[0];
-  if(arVoice)u.voice=arVoice;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
+  AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+  if(AC.state==='suspended')AC.resume().catch(()=>{});
+ }catch{}
+ try{
+  if('speechSynthesis' in window&&speechSynthesis.getVoices){
+   speechSynthesis.getVoices();
+  }
  }catch{}
 }
-function ping(msg,k){navigator.vibrate&&navigator.vibrate(250);beep(k);if(S.voice)speakText(msg);try{if(window.Notification&&Notification.permission==='granted')new Notification('وصلني',{body:msg})}catch{}document.title='🔔 '+msg}
+if('speechSynthesis' in window&&'onvoiceschanged' in speechSynthesis){
+ try{
+  speechSynthesis.onvoiceschanged=()=>{
+   try{speechSynthesis.getVoices()}catch{}
+  };
+ }catch{}
+}
+function beep(k){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume().catch(()=>{});const q={offer:[[660,.12],[880,.2]],status:[[740,.22]],msg:[[600,.08],[600,.08]],alert:[[880,.15],[660,.15],[880,.25]],ok:[[523,.1],[659,.1],[784,.22]]}[k]||[[700,.2]];let t=AC.currentTime;q.forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d);t+=d+.04})}catch{}}
+
+function cleanSpeechText(raw){
+ return String(raw||'')
+  .replace(/https?:\/\/\S+/gi,' ')
+  .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}🔔🔊🔇💬📞📍🏁🚗💳💵📲🎁🚨✅❌⚠️🎉]/gu,' ')
+  .replace(/\s+/g,' ')
+  .trim();
+}
+function pickArabicVoice(voices){
+ if(!Array.isArray(voices)||!voices.length)return null;
+ const exact=voices.find(v=>/^ar[-_](eg|sa|ae|jo|lb|ma|kw|qa)/i.test(v.lang||''));
+ if(exact)return exact;
+ const anyAr=voices.find(v=>/^ar\b/i.test(v.lang||'')||/arabic/i.test(v.name||''));
+ if(anyAr)return anyAr;
+ return null;
+}
+function speakWithWebSpeech(txt){
+ return new Promise(resolve=>{
+  if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return resolve(false);
+  try{
+   unlockAudioAndVoices();
+   try{speechSynthesis.resume()}catch{}
+   try{speechSynthesis.cancel()}catch{}
+   const u=new SpeechSynthesisUtterance(txt);
+   const voices=speechSynthesis.getVoices?speechSynthesis.getVoices():[];
+   const arVoice=pickArabicVoice(voices);
+   if(arVoice){
+    u.voice=arVoice;
+    u.lang=arVoice.lang||'ar-EG';
+   }else{
+    u.lang='ar-EG';
+   }
+   u.rate=1.0;
+   u.pitch=1.0;
+   u.volume=1.0;
+   let settled=false,guard;
+   const done=ok=>{
+    if(settled)return;
+    settled=true;
+    clearTimeout(guard);
+    resolve(ok);
+   };
+   u.onend=()=>done(true);
+   u.onerror=()=>done(false);
+   guard=setTimeout(()=>done(false),Math.max(3500,txt.length*110));
+   speechSynthesis.speak(u);
+   setTimeout(()=>{try{if(speechSynthesis.paused)speechSynthesis.resume()}catch{}},80);
+  }catch{
+   resolve(false);
+  }
+ });
+}
+let activeTtsAudio;
+async function speakWithFallbackAudio(txt){
+ if(!S.base)return false;
+ try{
+  if(activeTtsAudio){try{activeTtsAudio.pause()}catch{}activeTtsAudio=null}
+  const r=await fetch((S.base||'')+'/api/tts',{
+   method:'POST',
+   headers:{'Content-Type':'application/json',Authorization:S.tok?('Bearer '+S.tok):''},
+   body:JSON.stringify({text:txt,lang:'ar'})
+  });
+  if(!r.ok)return false;
+  const ct=(r.headers.get('content-type')||'').toLowerCase();
+  if(!ct.includes('audio'))return false;
+  const blob=await r.blob();
+  if(!blob||!blob.size)return false;
+  const url=URL.createObjectURL(blob);
+  const audio=new Audio(url);
+  activeTtsAudio=audio;
+  return await new Promise(resolve=>{
+   const cleanup=()=>{try{URL.revokeObjectURL(url)}catch{}};
+   audio.onended=()=>{cleanup();resolve(true)};
+   audio.onerror=()=>{cleanup();resolve(false)};
+   audio.play().then(()=>{}).catch(()=>{cleanup();resolve(false)});
+  });
+ }catch{
+  return false;
+ }
+}
+function drainTtsQueue(){
+ if(ttsTimer||!ttsQueue.length)return;
+ ttsTimer=setTimeout(async()=>{
+  ttsTimer=null;
+  const item=ttsQueue.shift();
+  if(!item||!S.voice)return drainTtsQueue();
+  const spoke=await speakWithWebSpeech(item);
+  if(!spoke&&S.voice)await speakWithFallbackAudio(item);
+  if(ttsQueue.length)drainTtsQueue();
+ },60);
+}
+function speakText(msg,immediate){
+ try{
+  if(!S.voice)return;
+  const clean=cleanSpeechText(msg);
+  if(!clean)return;
+  if(immediate){
+   ttsQueue=[clean];
+   clearTimeout(ttsTimer);
+   ttsTimer=null;
+   drainTtsQueue();
+  }else{
+   ttsQueue=[clean];
+   drainTtsQueue();
+  }
+ }catch{}
+}
+function ping(msg,k){const clean=cleanSpeechText(msg);navigator.vibrate&&navigator.vibrate(250);beep(k);if(S.voice&&clean)speakText(clean,k==='alert'||k==='offer');try{if(window.Notification&&Notification.permission==='granted')new Notification('وصلني',{body:msg})}catch{}document.title='🔔 '+msg}
 function notify(m){const t=m.trip,s=t?t.id+t.status:'',n=t&&t.msgs?t.msgs.length:0,r=m.user.role,w=r==='driver'?'d':'p',o=t&&t.offers?t.offers.length:0;let msg=null,k='status';
  S.seenPromos=S.seenPromos||new Set();
  const promosOpen=!m.cfg||m.cfg.promosEnabled!==false;
@@ -460,8 +587,8 @@ async function buildPdf(fl){const pdf=new window.jspdf.jsPDF({unit:'mm',format:'
  for(let i=0;i<fl.length;i++){const im=await shrink(fl[i]);if(i)pdf.addPage();pdf.setFontSize(12);pdf.text(L_[i],10,12);const w=190,hh=Math.min(255,w*im.h/im.w),ww=hh*im.w/im.h;pdf.addImage(im.url,'JPEG',10,18,ww,hh)}
  return pdf.output('datauristring').split(',')[1]}
 
-document.onclick=async e=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch{}
- if(!S.gps||('Notification' in window&&Notification.permission==='default')||!S.micOk)requestFirstLaunchPermissions(true);
+document.onclick=async e=>{unlockAudioAndVoices();
+ if(!S.gps||(!S.micOk&&!micPrompted)||('Notification' in window&&Notification.permission==='default'))requestPermissionsSequentiallyOnTap();
  const cl=e.target.closest('[data-call]');if(cl&&S.tok)api('calllog',{tid:cl.dataset.call}).catch(()=>{});
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,d=b.dataset.b?JSON.parse(b.dataset.b):{},v=i=>($('#'+i)||{}).value;
  try{
@@ -492,7 +619,7 @@ document.onclick=async e=>{try{AC=AC||new(window.AudioContext||window.webkitAudi
   if(a==='ly'||a==='lytog'){if(a==='ly')S.mo[d.k]=d.v;else S.mo[d.k]=!S.mo[d.k];try{localStorage.wmo=JSON.stringify(S.mo)}catch{}applyLayers();lyDraw();return}
   if(a==='at'){S.at=d.t;S.ck='';draw(1);return upMap()}
   if(a==='dfilter'){S.df=d.f;return draw(1)}
-  if(a==='mute'){S.voice=!S.voice;try{localStorage.wvoice=S.voice?'1':'0';if(!S.voice&&window.speechSynthesis)speechSynthesis.cancel()}catch{}tbDraw();if(S.voice)ping('تم تشغيل التحدث الآلي','ok');return}
+  if(a==='mute'){S.voice=!S.voice;try{localStorage.wvoice=S.voice?'1':'0';if(!S.voice){if(window.speechSynthesis)speechSynthesis.cancel();if(activeTtsAudio){activeTtsAudio.pause();activeTtsAudio=null}}}catch{}tbDraw();if(S.voice)ping('تم تشغيل التحدث الآلي','ok');return}
   if(a==='spopen'){S.sp=S.sp||{m:[],miss:0};if(!S.sp.m.length)S.sp.m.push({f:'b',t:'أهلًا '+S.me.name+' 👋 أنا المساعد الآلي لوصلني. اكتب مشكلتك وهحاول أساعدك. ولو عايز تتكلم مع حد من الدعم اكتب "مسؤول" وهحوّلك على واتساب والمحادثة كاملة معاك.',fb:0});return spShow()}
   if(a==='spclose'){$('#sp').hidden=true;return}
   if(a==='spsend'){const i=$('#spi');const t=i.value;i.value='';return spSend(t)}
