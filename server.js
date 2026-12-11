@@ -17,7 +17,7 @@ let db = {
   tgChats: {},
   cfg: {
     commission: 15, base: 12, perKm: 5.5, minBalance: -200, adminPin: 'admin123',
-    googleKey: '', support: '', radius: 20, maxRaise: 30, payHandle: '', payName: '',
+    googleKey: '', tomtomKey: '', support: '', radius: 20, maxRaise: 30, payHandle: '', payName: '',
     welcomePct: 10, welcomeCode: 'WELCOME10', welcomeTrips: 3, welcomeEnabled: true,
     driverRegBonus: 500, refPct: 15, refTrips: 3, refEnabled: true,
     discMax: 50, tiers: '20:2,50:4,100:6', bonusEnabled: true,
@@ -130,7 +130,7 @@ const pub = u => ({
 const cfgPub = () => {
   const c = db.cfg;
   return {
-    googleKey: c.googleKey, support: c.support, radius: c.radius, maxRaise: c.maxRaise,
+    googleKey: c.googleKey, tomtomKey: c.tomtomKey || '', support: c.support, radius: c.radius, maxRaise: c.maxRaise,
     payHandle: c.payHandle, payName: c.payName,
     welcomePct: c.welcomePct, welcomeCode: c.welcomeCode, welcomeTrips: c.welcomeTrips,
     welcomeEnabled: c.welcomeEnabled !== false,
@@ -608,6 +608,7 @@ async function route(P, b, me) {
       if (b.payHandle !== undefined) c.payHandle = String(b.payHandle).trim().slice(0, 60);
       if (b.payName !== undefined) c.payName = String(b.payName).trim().slice(0, 60);
       if (b.googleKey !== undefined) c.googleKey = String(b.googleKey).trim().slice(0, 100);
+      if (b.tomtomKey !== undefined) c.tomtomKey = String(b.tomtomKey).trim().slice(0, 200);
       if (b.support !== undefined) c.support = String(b.support).replace(/\D/g, '').slice(0, 15);
       if (typeof b.promosEnabled === 'boolean') c.promosEnabled = b.promosEnabled;
       if (b.addPlace) c.places.push({ n: String(b.addPlace.n).slice(0, 40), k: n(b.addPlace.k, 1, 500) });
@@ -623,13 +624,18 @@ async function route(P, b, me) {
     const pt = p => p && Math.abs(+p.lat) <= 90 && Math.abs(+p.lng) <= 180 ? { lat: +p.lat, lng: +p.lng } : E('موقع غير صحيح');
     const from = pt(b.from), dest = pt(b.to), ty = T[b.type] || E('نوع غير صحيح'), km = km_(from, dest);
     if (km < .3 || km > 500) E('المسافة غير مناسبة');
-    const s = Math.round((c.base + km * c.perKm) * ty.m / 5) * 5;
+    const routeKm = Number(b.routeKm);
+    const billableKm = Number.isFinite(routeKm) && routeKm >= 0.3 && routeKm <= 500 ? +routeKm.toFixed(2) : km;
+    const routeMinutes = Number(b.routeMinutes);
+    const estimateMinutes = Number.isFinite(routeMinutes) && routeMinutes > 0 && routeMinutes < 1000 ? Math.round(routeMinutes) : Math.max(1, Math.round(billableKm * 2.5));
+    const variableFare = c.perKm > 0 ? billableKm * c.perKm : (billableKm * 4 + estimateMinutes * 0.75);
+    const s = Math.round((c.base + variableFare) * ty.m / 5) * 5;
     const bp = promosOf(me).sort((x, y) => y.pct - x.pct)[0];
     db.trips.push({
       id: id(), pid: me.id, pname: me.name, pphone: me.phone,
       to: String(b.to.name || 'الوجهة على الخريطة').slice(0, 80),
       fromName: String(b.from.name || 'موقع الراكب').slice(0, 80),
-      from, dest, km, type: ty.n,
+      from, dest, km: billableKm, routeMinutes: estimateMinutes, type: ty.n,
       fare: Math.min(Math.max(Math.round(+b.fare) || s, Math.ceil(s * .5)), Math.round(s * (1 + c.maxRaise / 100))),
       sug: s, pay: ['instapay', 'wallet'].includes(b.pay) ? b.pay : 'cash',
       promo: bp ? { id: bp.id, pct: bp.pct, type: bp.type } : null,
