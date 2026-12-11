@@ -248,7 +248,7 @@ const push = (u, text, kind) => {
 
 async function tgApi(method, payload) {
   if (!TG_TOKEN || typeof fetch !== 'function') return null;
-  const res = await fetch(`[https://api.telegram.org/bot$](https://api.telegram.org/bot$){TG_TOKEN}/${method}`, {
+  const res = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload || {})
@@ -859,24 +859,6 @@ initDb().then(() => {
       for await (const x of q) { s += x; if (s.length > 14e6) { r.writeHead(413); return r.end(); } }
       try { b = JSON.parse(s || '{}'); } catch {}
     }
-    // مسار التحدث الآلي الاحتياطي لنسخة الأندرويد (TTS Audio Fallback)
-    if (p === '/api/tts' && q.method === 'POST') {
-      try {
-        const text = String(b.text || '').trim().slice(0, 200);
-        const tl = b.lang === 'en' ? 'en' : 'ar';
-        if (!text) { r.writeHead(400); return r.end(); }
-        const ttsRes = await fetch(`[https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=$](https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=$){tl}&q=${encodeURIComponent(text)}`, {
-          headers: { 'User-Agent': 'Mozilla/5.0' }
-        });
-        if (!ttsRes.ok) { r.writeHead(502); return r.end(); }
-        const buf = Buffer.from(await ttsRes.arrayBuffer());
-        r.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': buf.length });
-        return r.end(buf);
-      } catch {
-        r.writeHead(500);
-        return r.end();
-      }
-    }
     const uid = db.tokens[(q.headers.authorization || '').slice(7)];
     const me = uid === 'admin' ? { id: 'admin', role: 'admin', name: 'الإدارة' } : db.users.find(u => u.id === uid);
     if (me && me.role !== 'admin') me.seen = Date.now();
@@ -891,7 +873,7 @@ initDb().then(() => {
   }).listen(PORT, '0.0.0.0', () => {
     console.log('\nوصلني - Wassalni شغال ✔\n  على الكمبيوتر:  http://localhost:' + PORT);
     for (const l of Object.values(os.networkInterfaces()).flat()) if (l.family === 'IPv4' && !l.internal) console.log('  على الموبايل (نفس الواي فاي):  http://' + l.address + ':' + PORT);
-    console.log('  بوت التليجرام: [https://t.me/](https://t.me/)' + TG_BOT_USERNAME);
+    console.log('  بوت التليجرام: https://t.me/' + TG_BOT_USERNAME);
     console.log('  دخول الإدارة: رقم الموبايل admin و PIN: ' + db.cfg.adminPin + '  (غيّره من لوحة الإدارة)\n');
   });
 }).catch(e => { console.error('تعذر الاتصال بـ PostgreSQL:', e.message); process.exit(1); });
