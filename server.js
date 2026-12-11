@@ -1,9 +1,15 @@
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
+// Wassalni server - Web & Android (Capacitor) backend
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const os = require('os');
 const { Pool } = require('pg');
 
 const PORT = process.env.PORT || 3000;
 const F = path.join(__dirname, 'data.json');
 const UP = path.join(__dirname, 'uploads');
+const CALLS_DIR = path.join(UP, 'calls');
 const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9232953163:AAGs2aYOaDwwilseA894jjuqzY00_xeIYcs';
 const TG_BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || 'wassalni2030_bot';
 
@@ -14,8 +20,9 @@ let db = {
   notes: [],
   tokens: {},
   tgChats: {},
+  callsSignaling: {},
   cfg: {
-    commission: 15, base: 12, perKm: 5.5, minBalance: -200, adminPin: 'admin123',
+    commission: 15, base: 12, perKm: 5.5, perMin: 0.75, minBalance: -200, adminPin: 'admin123',
     googleKey: '', tomtomKey: '', support: '', radius: 20, maxRaise: 30, payHandle: '', payName: '',
     welcomePct: 10, welcomeCode: 'WELCOME10', welcomeTrips: 3, welcomeEnabled: true,
     driverRegBonus: 500, refPct: 15, refTrips: 3, refEnabled: true,
@@ -36,6 +43,7 @@ const pool = new Pool({
   connectionString: dbUrl,
   ssl: useSSL ? { rejectUnauthorized: false } : false
 });
+
 const snap = new Map();
 const docs = () => [
   ['cfg', 'main', db.cfg],
@@ -59,13 +67,19 @@ async function flush() {
     snap.set(k + i, j);
   }
 }
-const save = () => { chain = chain.then(flush).catch(e => console.error('DB error:', e.message)); return chain; };
+const save = () => {
+  chain = chain.then(flush).catch(e => console.error('DB error:', e.message));
+  return chain;
+};
 
 async function initDb() {
   await pool.query('create table if not exists docs(kind text, id text, data jsonb not null, primary key(kind,id))');
   const r = await pool.query('select kind,id,data from docs');
   if (!r.rows.length) {
-    try { Object.assign(db, JSON.parse(fs.readFileSync(F, 'utf8'))); } catch {}
+    try {
+      Object.assign(db, JSON.parse(fs.readFileSync(F, 'utf8')));
+      console.log('تم نقل data.json إلى PostgreSQL');
+    } catch {}
     await save();
     return;
   }
@@ -108,16 +122,6 @@ const T = [{ n: 'اقتصادي', m: 1, i: '🚗' }, { n: 'مريح', m: 1.4, i:
 const ACT = ['open', 'accepted', 'arrived', 'started'];
 const E = (m, c = 400) => { const e = new Error(m); e.code = c; throw e; };
 
-const calcTripEstimate = (cfg, km, mins, mult = 1) => {
-  const base = Number.isFinite(+cfg.base) && +cfg.base >= 0 ? +cfg.base : 12;
-  const perKmRaw = cfg.perKm === '' || cfg.perKm === null || cfg.perKm === undefined ? NaN : +cfg.perKm;
-  const effectivePerKm = Number.isFinite(perKmRaw) && perKmRaw > 0 ? perKmRaw : 5.5;
-  const effectiveMin = Number.isFinite(+mins) && +mins > 0 ? +mins : Math.max(1, Math.round(km * 2.5));
-  const perMinRate = Number.isFinite(perKmRaw) && perKmRaw > 0 ? 0 : 0.85;
-  const raw = (base + km * effectivePerKm + effectiveMin * perMinRate) * mult;
-  return Math.max(10, Math.round(raw / 5) * 5);
-};
-
 const isOpen = kind => {
   const c = db.cfg;
   if (c.promosEnabled === false) return false;
@@ -139,7 +143,8 @@ const pub = u => ({
 const cfgPub = () => {
   const c = db.cfg;
   return {
-    googleKey: c.googleKey || '', tomtomKey: c.tomtomKey || '',
+    googleKey: c.googleKey || '',
+    tomtomKey: c.tomtomKey || '',
     support: c.support, radius: c.radius, maxRaise: c.maxRaise,
     payHandle: c.payHandle, payName: c.payName,
     welcomePct: c.welcomePct, welcomeCode: c.welcomeCode, welcomeTrips: c.welcomeTrips,
@@ -150,7 +155,8 @@ const cfgPub = () => {
     driverRegBonus: c.driverRegBonus, discMax: c.discMax, tiers: c.tiers,
     lostWait: c.lostWait, promosEnabled: c.promosEnabled !== false,
     tgBotUsername: TG_BOT_USERNAME,
-    base: c.base, perKm: c.perKm, commission: c.commission, minBalance: c.minBalance,
+    base: c.base, perKm: c.perKm, perMin: c.perMin ?? 0.75,
+    commission: c.commission, minBalance: c.minBalance,
     places: c.places, types: T
   };
 };
@@ -309,18 +315,14 @@ async function pollTelegram() {
           await tgApi('sendMessage', {
             chat_id: chatId,
             text: u
-              ? `✅ تم ربط الرقم (${digits}) بحسابك (${u.name}) في وصلني بنجاح. يمكنك الآن طلب كود استعادة كلمة السر من التطبيق.`
-              : `✅ تم تسجيل الرقم (${digits}) على البوت. تأكد من استخدام نفس الرقم في التطبيق لطلب كود الاستعادة.`
-          });
-        } else {
-          await tgApi('sendMessage', {
-            chat_id: chatId,
-            text: 'من فضلك أرسل رقم موبايل صحيح مكون من 8 إلى 15 رقمًا.'
+              ? `✅ تم ربط الرقم (${digits}) بحسابك (${u.name}) في وصلني بنجاح.`
+              : `✅ تم تسجيل الرقم (${digits}) على البوت.`
           });
         }
       }
     }
-  } catch {} finally {
+  } catch {}
+  finally {
     tgBusy = false;
     setTimeout(pollTelegram, 1500);
   }
@@ -362,16 +364,10 @@ async function route(P, b, me) {
     db.users.push(u);
     if (d) note('driver', 'سواق جديد محتاج اعتماد: ' + u.name + ' - ' + u.phone + ' - ' + u.car + ' ' + u.plate);
     if (!priorAccount && !d && isOpen('welcome') && c.welcomePct > 0 && c.welcomeTrips > 0) {
-      push(u, '🎁 هدية التسجيل: كود ' + c.welcomeCode + ' خصم ' + c.welcomePct + '٪ على أول ' + c.welcomeTrips + ' رحلات. بيتطبق تلقائيًا على طلباتك');
+      push(u, '🎁 هدية التسجيل: كود ' + c.welcomeCode + ' خصم ' + c.welcomePct + '٪ على أول ' + c.welcomeTrips + ' رحلات.');
     }
     if (!priorAccount && d && c.driverRegBonus > 0) {
-      push(u, '🎁 مبروك! مكافأة التسجيل ' + c.driverRegBonus + ' ج.م هتتضاف لرصيدك أول ما الإدارة تعتمد حسابك، والعمولات القادمة بتتخصم منها');
-    }
-    if (rf && isOpen(d ? 'dref' : 'referral')) {
-      push(rf, '🎉 ' + u.name + ' سجّل من رابطك. مكافأتك بتوصلك لما يكمل أول رحلة');
-    }
-    if (priorAccount) {
-      push(u, 'تم إنشاء حساب جديد بعد إعادة التسجيل. سجل الحساب السابق محفوظ لدى الإدارة، ولا تتكرر مزايا التسجيل الأول.');
+      push(u, '🎁 مكافأة التسجيل ' + c.driverRegBonus + ' ج.م هتتضاف لرصيدك أول ما الإدارة تعتمد حسابك.');
     }
     await save();
     return { token: token(u.id) };
@@ -385,13 +381,10 @@ async function route(P, b, me) {
     const code = String(crypto.randomInt(100000, 1000000));
     u.resetCodeHash = hash(code, u.phone);
     u.resetCodeExpires = Date.now() + 10 * 60 * 1000;
-    note('reset', 'طلب استعادة كلمة سر عبر التليجرام: ' + u.name + ' - ' + u.phone, 'تم إصدار كود مؤقت صالح لمدة 10 دقائق.');
     await save();
     const sent = await sendTelegramResetCode(u.phone, code);
-    if (!sent) {
-      E(`رقمك غير مربوط ببوت التليجرام بعد. افتح البوت @${TG_BOT_USERNAME} وأرسل رقمك (${u.phone}) ثم اضغط إرسال الكود مرة أخرى.`);
-    }
-    return { sent: true, message: `تم إرسال كود الاستعادة إلى حسابك على بوت التليجرام @${TG_BOT_USERNAME} (صالح لمدة 10 دقائق).` };
+    if (!sent) E(`رقمك غير مربوط ببوت التليجرام @${TG_BOT_USERNAME} بعد.`);
+    return { sent: true, message: `تم إرسال كود الاستعادة إلى @${TG_BOT_USERNAME}` };
   }
 
   if (P === 'password/confirm') {
@@ -407,14 +400,13 @@ async function route(P, b, me) {
     delete u.resetCodeHash;
     delete u.resetCodeExpires;
     for (const [tk, uid] of Object.entries(db.tokens)) if (uid === u.id) delete db.tokens[tk];
-    note('account', 'تم تغيير كلمة السر بنجاح عبر التليجرام للحساب ' + u.name + ' - ' + u.phone);
     await save();
     return { ok: true };
   }
 
   if (P === 'login') {
     if (b.phone === 'admin' && b.pin === c.adminPin) return { token: token('admin') };
-    const u = db.users.find(x => !x.archived && samePhone(x.phone, b.phone || '') && x.ph === hash(b.pin || '', b.phone));
+    const u = db.users.find(x => !x.archived && samePhone(x.phone, b.phone || '') && x.ph === hash(b.pin || '', x.phone));
     if (!u) E('الرقم أو الـ PIN غلط', 401);
     return { token: token(u.id) };
   }
@@ -431,10 +423,12 @@ async function route(P, b, me) {
     let t = me.role === 'admin' ? null : active(me);
     if (!t && me.role === 'passenger') t = db.trips.find(x => x.pid === me.id && x.status === 'completed' && !x.rated);
     const d = t && t.did && db.users.find(u => u.id === t.did);
+    const callSig = t ? (db.callsSignaling[t.id] || null) : null;
     return {
       user: me.role === 'admin' ? me : pub(me),
       cfg: cfgPub(),
       trip: t || null,
+      callSig,
       inbox: me.role === 'admin' ? [] : (me.inbox || []).filter(m => !m.read).slice(-5),
       lostl: me.role === 'driver' ? db.trips.filter(x => x.did === me.id && x.lost && x.lost.status === 'open').slice(-3).map(x => ({ id: x.id, pname: x.pname, pphone: x.pphone, to: x.to, msgs: x.msgs, lost: x.lost })) : [],
       promos: promosOf(me),
@@ -494,8 +488,6 @@ async function route(P, b, me) {
           trips: companyTrips.length, completed: done.length,
           gross: done.reduce((s, t) => s + (Number(t.price) || 0), 0),
           commission: commAvail(),
-          grossCommission: +done.reduce((s, t) => s + (Number(t.comm) || 0), 0).toFixed(2),
-          commDeducted: +(Number(c.commDeducted) || 0).toFixed(2),
           discounts: +done.reduce((s, t) => s + (Number(t.disc) || 0), 0).toFixed(2),
           walletTransfers: +companyTrips.reduce((s, t) => s + (Number(t.walletTransferDone) || 0), 0).toFixed(2),
           resetAt
@@ -520,7 +512,6 @@ async function route(P, b, me) {
     if (P === 'admin/docs') {
       const u = user(b.id); if (u.role !== 'driver') E('للسواقين فقط');
       u.docsOk = !!b.ok; u.docsRej = !b.ok;
-      push(u, b.ok ? '✅ تم قبول مستنداتك من الإدارة' : '❌ تم رفض المستندات. من فضلك ارفعها من جديد بصور واضحة', b.ok ? 'info' : 'urgent');
       await save(); return {};
     }
 
@@ -534,12 +525,10 @@ async function route(P, b, me) {
     }
 
     if (P === 'admin/reset') {
-      const u = db.users.find(x => x.id === String(b.id || '') || (b.phone && x.phone === String(b.phone))) || E('المستخدم غير موجود أو تم تحديث بياناته. حدّث صفحة الإدارة وحاول مرة أخرى', 404);
-      if (u.archived) E('الحساب مؤرشف بالفعل');
-      if (active(u)) E('لا يمكن إعادة تسجيل حساب لديه رحلة جارية. أنهِ الرحلة أولًا.');
+      const u = db.users.find(x => x.id === String(b.id || '') || (b.phone && x.phone === String(b.phone))) || E('المستخدم غير موجود', 404);
+      if (active(u)) E('لا يمكن إعادة تسجيل حساب لديه رحلة جارية.');
       u.archived = true; u.archivedAt = Date.now(); u.online = false;
       for (const [tk, uid] of Object.entries(db.tokens)) if (uid === u.id) delete db.tokens[tk];
-      note('account', 'تمت أرشفة حساب ' + (u.role === 'driver' ? 'سائق' : 'راكب') + ': ' + u.name + ' - ' + u.phone + ' بواسطة الإدارة');
       await save(); return { archived: true };
     }
 
@@ -549,31 +538,22 @@ async function route(P, b, me) {
       if (!(amount > 0 && amount <= 100000)) E('المبلغ غير صحيح');
       c.commDeducted = +((Number(c.commDeducted) || 0) + amount).toFixed(2);
       u.walletBalance = +((Number(u.walletBalance) || 0) + amount).toFixed(2);
-      push(u, '💳 تم إضافة ' + amount + ' ج.م إلى محفظة وصلني. رصيدك الحالي ' + u.walletBalance + ' ج.م');
-      note('wallet', 'شحن محفظة راكب: ' + u.name + ' - ' + u.phone + ' - ' + amount + ' ج.م');
-      await save();
-      return { walletBalance: u.walletBalance, commission: commAvail() };
+      await save(); return { walletBalance: u.walletBalance, commission: commAvail() };
     }
 
     if (P === 'admin/company-reset') {
       if (String(b.pin || '') !== String(c.adminPin || '')) E('كلمة سر الإدارة غير صحيحة', 403);
       c.companyResetAt = Date.now();
       c.commDeducted = 0;
-      note('finance', 'تم تصفير مؤشرات حسابات الشركة من تاريخ ' + new Date(c.companyResetAt).toLocaleString('ar-EG') + '. لم يتم تعديل أرصدة الركاب أو السائقين أو سجل الرحلات.');
-      await save();
-      return { resetAt: c.companyResetAt };
+      await save(); return { resetAt: c.companyResetAt };
     }
 
     if (P === 'admin/user') {
       const u = user(b.id);
       if (typeof b.approved === 'boolean') {
-        if (b.approved && !u.approved) {
-          push(u, '✅ تم اعتماد حسابك. تقدر تبدأ تستقبل الطلبات');
-          if (u.role === 'driver' && !u.regPaid && c.driverRegBonus > 0) {
-            u.balance = +((Number(u.balance) || 0) + c.driverRegBonus).toFixed(2);
-            u.regPaid = true;
-            push(u, '💰 تم إضافة مكافأة التسجيل ' + c.driverRegBonus + ' ج.م لرصيدك. العمولات القادمة بتتخصم منها');
-          }
+        if (b.approved && !u.approved && u.role === 'driver' && !u.regPaid && c.driverRegBonus > 0) {
+          u.balance = +((Number(u.balance) || 0) + c.driverRegBonus).toFixed(2);
+          u.regPaid = true;
         }
         u.approved = b.approved;
       }
@@ -583,8 +563,6 @@ async function route(P, b, me) {
         if (!(amt > 0 && amt <= 100000)) E('المبلغ غير صحيح');
         c.commDeducted = +((Number(c.commDeducted) || 0) + amt).toFixed(2);
         u.balance = +((Number(u.balance) || 0) + amt).toFixed(2);
-        push(u, '💰 الإدارة أضافت ' + amt + ' ج.م لرصيدك');
-        note('wallet', 'تحويل من الإدارة إلى السائق: ' + u.name + ' - ' + u.phone + ' - ' + amt + ' ج.م');
       }
       await save(); return {};
     }
@@ -593,7 +571,8 @@ async function route(P, b, me) {
       const n = (v, lo, hi) => { v = +v; if (!(v >= lo && v <= hi)) E('قيمة غير صحيحة'); return v; };
       if (b.commission !== undefined) c.commission = n(b.commission, 0, 60);
       if (b.base !== undefined) c.base = n(b.base, 0, 500);
-      if (b.perKm !== undefined && b.perKm !== '') c.perKm = n(b.perKm, 0, 100);
+      if (b.perKm !== undefined) c.perKm = n(b.perKm, 0, 100);
+      if (b.perMin !== undefined) c.perMin = n(b.perMin, 0, 50);
       if (b.minBalance !== undefined) c.minBalance = n(b.minBalance, -100000, 0);
       if (b.adminPin) c.adminPin = String(b.adminPin).slice(0, 20);
       if (b.radius !== undefined) c.radius = n(b.radius, 1, 200);
@@ -631,21 +610,23 @@ async function route(P, b, me) {
     if (me.role !== 'passenger') E('للركاب فقط', 403); if (active(me)) E('عندك رحلة شغالة');
     const pt = p => p && Math.abs(+p.lat) <= 90 && Math.abs(+p.lng) <= 180 ? { lat: +p.lat, lng: +p.lng } : E('موقع غير صحيح');
     const from = pt(b.from), dest = pt(b.to), ty = T[b.type] || E('نوع غير صحيح');
-    const routeKm = Number.isFinite(+b.routeKm) && +b.routeKm > 0 ? +(+b.routeKm).toFixed(1) : km_(from, dest);
-    const routeMin = Number.isFinite(+b.routeMin) && +b.routeMin > 0 ? Math.round(+b.routeMin) : Math.max(1, Math.round(routeKm * 2.5));
-    const km = routeKm;
+    const km = +b.km > 0 ? +(+b.km).toFixed(1) : km_(from, dest);
+    const mins = +b.mins > 0 ? +(+b.mins).toFixed(1) : Math.max(2, +(km * 2.5).toFixed(1));
     if (km < .3 || km > 500) E('المسافة غير مناسبة');
-    const s = calcTripEstimate(c, km, routeMin, ty.m);
+    const effPerKm = Number(c.perKm) > 0 ? Number(c.perKm) : 5;
+    const effPerMin = Number(c.perMin) > 0 ? Number(c.perMin) : 0.75;
+    const rawFare = Number(c.perKm) > 0 ? (c.base + km * Number(c.perKm)) : (c.base + km * effPerKm + mins * effPerMin);
+    const s = Math.max(10, Math.round((rawFare * ty.m) / 5) * 5);
     const bp = promosOf(me).sort((x, y) => y.pct - x.pct)[0];
     db.trips.push({
       id: id(), pid: me.id, pname: me.name, pphone: me.phone,
       to: String(b.to.name || 'الوجهة على الخريطة').slice(0, 80),
       fromName: String(b.from.name || 'موقع الراكب').slice(0, 80),
-      from, dest, km, mins: routeMin, type: ty.n,
+      from, dest, km, mins, type: ty.n,
       fare: Math.min(Math.max(Math.round(+b.fare) || s, Math.ceil(s * .5)), Math.round(s * (1 + c.maxRaise / 100))),
       sug: s, pay: ['instapay', 'wallet'].includes(b.pay) ? b.pay : 'cash',
       promo: bp ? { id: bp.id, pct: bp.pct, type: bp.type } : null,
-      status: 'open', offers: [], msgs: [], created: Date.now()
+      status: 'open', offers: [], msgs: [], calls: [], recordings: [], created: Date.now()
     });
     await save(); return {};
   }
@@ -696,10 +677,8 @@ async function route(P, b, me) {
   if (P === 'pay') {
     if (me.role !== 'driver') E('للسواقين فقط', 403);
     const amt = Math.round(+b.amount * 100) / 100; if (!(amt > 0 && amt <= 100000)) E('المبلغ غير صحيح');
-    if (db.pays.some(x => x.did === me.id && x.status === 'pending')) E('عندك طلب سداد تحت المراجعة بالفعل');
     const p = { id: id(), did: me.id, dname: me.name, dphone: me.phone, car: me.car, plate: me.plate, amount: amt, ref: String(b.ref || '').slice(0, 60), status: 'pending', ts: Date.now() };
     db.pays.push(p);
-    note('debt', 'سداد مديونية: ' + me.name + ' - ' + me.phone + ' - ' + me.car + ' ' + me.plate + ' - ' + amt + ' ج.م - مرجع: ' + (p.ref || '-'));
     await save(); return {};
   }
 
@@ -711,7 +690,6 @@ async function route(P, b, me) {
     if (buf.length < 100 || buf.length > 12e6 || buf.slice(0, 4).toString() !== '%PDF') E('ملف غير صالح');
     fs.mkdirSync(UP, { recursive: true }); fs.writeFileSync(path.join(UP, me.id + '.pdf'), buf);
     me.docs = Date.now(); me.docsOk = false; me.docsRej = false;
-    note('driver', 'مستندات جديدة من السواق: ' + me.name + ' - ' + me.phone);
     await save(); return {};
   }
 
@@ -724,27 +702,68 @@ async function route(P, b, me) {
     me.balance = +((Number(me.balance) || 0) - amount).toFixed(2);
     pu.walletBalance = +((Number(pu.walletBalance) || 0) + amount).toFixed(2);
     t.walletTransferDone = +((Number(t.walletTransferDone) || 0) + amount).toFixed(2);
-    t.walletTransferAt = Date.now();
-    push(pu, '💳 السائق أضاف ' + amount + ' ج.م إلى محفظتك. رصيدك الحالي ' + pu.walletBalance + ' ج.م');
-    note('wallet', 'تحويل من سائق لمحفظة راكب: ' + me.name + ' إلى ' + pu.name + ' - ' + amount + ' ج.م');
-    await save();
-    return { walletBalance: pu.walletBalance, driverBalance: me.balance };
+    await save(); return { walletBalance: pu.walletBalance, driverBalance: me.balance };
   }
 
   if (P === 'history') {
     return db.trips.filter(x => x.did && (x.pid === me.id || x.did === me.id) && ['completed', 'cancelled'].includes(x.status)).slice(-50).reverse()
       .map(x => ({
-        id: x.id, to: x.to, km: x.km, mins: x.mins || Math.max(1, Math.round((x.km || 1) * 2.5)),
-        price: x.price || x.fare, disc: x.disc || 0, net: x.net,
+        id: x.id, to: x.to, km: x.km, mins: x.mins || 0, price: x.price || x.fare, disc: x.disc || 0, net: x.net,
         lost: x.lost || null, msgs: x.lost ? x.msgs : undefined, dphone: x.dphone, pphone: x.pphone,
         comm: x.comm, status: x.status, type: x.type, dname: x.dname, pname: x.pname, created: x.created,
         cby: x.cby, walletTransferDone: x.walletTransferDone || 0, walletPaid: x.walletPaid || 0,
-        cashRemainder: x.cashRemainder || 0, pay: x.pay
+        cashRemainder: x.cashRemainder || 0, pay: x.pay, recordings: x.recordings || []
       }));
   }
 
   const t = db.trips.find(x => x.id === b.tid);
   if (P === 'inboxread') { (me.inbox || []).forEach(m => { m.read = true; }); await save(); return {}; }
+
+  // VoIP signaling between passenger ('p') and driver ('d')
+  if (P === 'call/signal') {
+    if (!t || (t.pid !== me.id && t.did !== me.id)) E('الرحلة غير متاحة للاتصال');
+    const roleSide = t.pid === me.id ? 'p' : 'd';
+    const room = db.callsSignaling[t.id] || (db.callsSignaling[t.id] = { messages: [] });
+    if (b.action === 'send' && b.signal) {
+      room.messages.push({ id: id(), from: roleSide, signal: b.signal, ts: Date.now() });
+      if (room.messages.length > 100) room.messages.shift();
+      if (b.signal.type === 'offer') {
+        t.calls = t.calls || [];
+        t.calls.push({ f: roleSide, kind: 'voip', ts: Date.now() });
+      }
+      await save();
+    } else if (b.action === 'hangup') {
+      room.messages.push({ id: id(), from: roleSide, signal: { type: 'hangup' }, ts: Date.now() });
+      await save();
+    }
+    const after = Number(b.after || 0);
+    const newMsgs = room.messages.filter(m => m.ts > after && m.from !== roleSide);
+    return { messages: newMsgs, now: Date.now() };
+  }
+
+  // Save VoIP recorded audio blob (base64 data url or raw base64)
+  if (P === 'call/record') {
+    if (!t || (t.pid !== me.id && t.did !== me.id)) E('غير مسموح');
+    const roleSide = t.pid === me.id ? 'p' : 'd';
+    const raw = String(b.audioBase64 || '').replace(/^data:audio\/[^;]+;base64,/, '');
+    const buf = Buffer.from(raw, 'base64');
+    if (buf.length < 200 || buf.length > 15e6) E('تسجيل صوتي غير صالح أو فارغ');
+    fs.mkdirSync(CALLS_DIR, { recursive: true });
+    const recId = id();
+    const ext = String(b.ext || 'webm').replace(/[^a-z0-9]/gi, '').slice(0, 6) || 'webm';
+    const fileName = `${t.id}_${recId}.${ext}`;
+    fs.writeFileSync(path.join(CALLS_DIR, fileName), buf);
+    t.recordings = t.recordings || [];
+    t.recordings.push({
+      id: recId,
+      from: roleSide,
+      fileName,
+      durationSec: Math.max(1, Math.round(Number(b.durationSec) || 1)),
+      ts: Date.now()
+    });
+    await save();
+    return { ok: true, id: recId };
+  }
 
   if (P === 'calllog') {
     if (!t || (t.pid !== me.id && t.did !== me.id)) E('مينفعش');
@@ -755,12 +774,8 @@ async function route(P, b, me) {
 
   if (P === 'lost') {
     if (!t || t.pid !== me.id || t.status !== 'completed' || !t.did) E('مينفعش');
-    if (t.lost && t.lost.status === 'open') E('البلاغ مفتوح بالفعل');
-    if (Date.now() - (t.done || 0) > 14 * 864e5) E('عدّى وقت طويل على الرحلة، تواصل مع الدعم الفني');
     t.lost = { ts: Date.now(), status: 'open', escalated: false };
-    (t.msgs = t.msgs || []).push({ f: 'p', t: '🚨 رسالة هامة: أنا ' + me.name + ' فقدت شيئًا في رحلتك. برجاء الرد والتواصل بأسرع وقت.', ts: Date.now(), urgent: 1 });
-    push(user(t.did), '🚨 رسالة هامة: الراكب ' + me.name + ' بيقول إنه فقد شيئًا في رحلتك. ردّ عليه حالًا.', 'urgent');
-    note('lost', 'بلاغ فقدان أغراض: ' + me.name + ' - رحلة إلى ' + t.to + ' مع السواق ' + t.dname);
+    (t.msgs = t.msgs || []).push({ f: 'p', t: '🚨 رسالة هامة: أنا ' + me.name + ' فقدت شيئًا في رحلتك.', ts: Date.now(), urgent: 1 });
     await save(); return {};
   }
 
@@ -774,15 +789,13 @@ async function route(P, b, me) {
     if (t.pay === 'wallet') {
       const pu = user(t.pid), gross = t.fare || t.sug;
       const promoActive = t.promo && isOpen(t.promo.type || 'admin');
-      const promoPct = promoActive ? t.promo.pct : 0;
-      const disc = promoActive ? Math.min(c.discMax, Math.round(gross * promoPct / 100)) : 0;
+      const disc = promoActive ? Math.min(c.discMax, Math.round(gross * t.promo.pct / 100)) : 0;
       const due = Math.max(0, gross - disc);
       const wb = Math.max(0, Number(pu.walletBalance) || 0);
       const wPaid = +Math.min(wb, due).toFixed(2);
-      const cashRem = +(due - wPaid).toFixed(2);
       pu.walletBalance = +(wb - wPaid).toFixed(2);
       t.walletPaid = wPaid;
-      t.cashRemainder = cashRem;
+      t.cashRemainder = +(due - wPaid).toFixed(2);
     }
     Object.assign(t, { did: me.id, dname: me.name, dphone: me.phone, dwallet: me.wallet || '', car: me.car, plate: me.plate, price: t.fare, status: 'accepted', acc: Date.now() });
     await save(); return {};
@@ -799,7 +812,6 @@ async function route(P, b, me) {
     if (!t || (t.pid !== me.id && t.did !== me.id) || !(ACT.includes(t.status) || (t.lost && t.lost.status === 'open'))) E('مينفعش');
     const txt = String(b.txt || '').trim().slice(0, 300); if (!txt) E('الرسالة فاضية');
     (t.msgs = t.msgs || []).push({ f: t.pid === me.id ? 'p' : 'd', t: txt, ts: Date.now() });
-    if (t.lost && t.lost.status === 'open') push(user(t.pid === me.id ? t.did : t.pid), '💬 رد جديد بخصوص بلاغ فقدان الأغراض');
     await save(); return {};
   }
 
@@ -810,15 +822,13 @@ async function route(P, b, me) {
     if (t.pay === 'wallet') {
       const pu = user(t.pid), gross = o.price;
       const promoActive = t.promo && isOpen(t.promo.type || 'admin');
-      const promoPct = promoActive ? t.promo.pct : 0;
-      const disc = promoActive ? Math.min(c.discMax, Math.round(gross * promoPct / 100)) : 0;
+      const disc = promoActive ? Math.min(c.discMax, Math.round(gross * t.promo.pct / 100)) : 0;
       const due = Math.max(0, gross - disc);
       const wb = Math.max(0, Number(pu.walletBalance) || 0);
       const wPaid = +Math.min(wb, due).toFixed(2);
-      const cashRem = +(due - wPaid).toFixed(2);
       pu.walletBalance = +(wb - wPaid).toFixed(2);
       t.walletPaid = wPaid;
-      t.cashRemainder = cashRem;
+      t.cashRemainder = +(due - wPaid).toFixed(2);
     }
     Object.assign(t, { did: d.id, dname: d.name, dphone: d.phone, dwallet: d.wallet || '', car: d.car, plate: d.plate, price: o.price, status: 'accepted' });
     await save(); return {};
@@ -869,7 +879,7 @@ initDb().then(() => {
     let b = {};
     if (q.method === 'POST') {
       let s = '';
-      for await (const x of q) { s += x; if (s.length > 14e6) { r.writeHead(413); return r.end(); } }
+      for await (const x of q) { s += x; if (s.length > 16e6) { r.writeHead(413); return r.end(); } }
       try { b = JSON.parse(s || '{}'); } catch {}
     }
     if (p === '/api/tts' && q.method === 'POST') {
@@ -898,12 +908,17 @@ initDb().then(() => {
       r.writeHead(200, { 'Content-Type': 'application/pdf' });
       return r.end(fs.readFileSync(f));
     }
+    if (p.startsWith('/api/admin/call-audio/')) {
+      const safeName = path.basename(p).replace(/[^a-zA-Z0-9_.-]/g, '');
+      const f = path.join(CALLS_DIR, safeName);
+      if (!me || me.role !== 'admin' || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+      r.writeHead(200, { 'Content-Type': 'audio/webm' });
+      return r.end(fs.readFileSync(f));
+    }
     const send = (o, c = 200) => { r.writeHead(c, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(o)); };
     try { send(await route(p.slice(5), b, me)); } catch (e) { send({ error: e.message }, e.code || 400); }
   }).listen(PORT, '0.0.0.0', () => {
     console.log('\nوصلني - Wassalni شغال ✔\n  على الكمبيوتر:  http://localhost:' + PORT);
-    for (const l of Object.values(os.networkInterfaces()).flat()) if (l.family === 'IPv4' && !l.internal) console.log('  على الموبايل (نفس الواي فاي):  http://' + l.address + ':' + PORT);
-    console.log('  بوت التليجرام: https://t.me/' + TG_BOT_USERNAME);
-    console.log('  دخول الإدارة: رقم الموبايل admin و PIN: ' + db.cfg.adminPin + '  (غيّره من لوحة الإدارة)\n');
+    console.log('  دخول الإدارة: رقم الموبايل admin و PIN: ' + db.cfg.adminPin + '\n');
   });
 }).catch(e => { console.error('تعذر الاتصال بـ PostgreSQL:', e.message); process.exit(1); });
