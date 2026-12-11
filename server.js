@@ -1,4 +1,4 @@
-// Wassalni server - Web & Android (Capacitor) backend
+// Wassalni server. Run: node server.js (Node 18+)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -9,9 +9,12 @@ const { Pool } = require('pg');
 const PORT = process.env.PORT || 3000;
 const F = path.join(__dirname, 'data.json');
 const UP = path.join(__dirname, 'uploads');
-const CALLS_DIR = path.join(UP, 'calls');
+const VOIP_DIR = path.join(UP, 'voip');
 const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9232953163:AAGs2aYOaDwwilseA894jjuqzY00_xeIYcs';
 const TG_BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || 'wassalni2030_bot';
+
+fs.mkdirSync(UP, { recursive: true });
+fs.mkdirSync(VOIP_DIR, { recursive: true });
 
 let db = {
   users: [],
@@ -20,18 +23,44 @@ let db = {
   notes: [],
   tokens: {},
   tgChats: {},
-  callsSignaling: {},
   cfg: {
-    commission: 15, base: 12, perKm: 5.5, perMin: 0.75, minBalance: -200, adminPin: 'admin123',
-    googleKey: '', tomtomKey: '', support: '', radius: 20, maxRaise: 30, payHandle: '', payName: '',
-    welcomePct: 10, welcomeCode: 'WELCOME10', welcomeTrips: 3, welcomeEnabled: true,
-    driverRegBonus: 500, refPct: 15, refTrips: 3, refEnabled: true,
-    discMax: 50, tiers: '20:2,50:4,100:6', bonusEnabled: true,
-    drefPct: 1, drefTrips: 30, drefEnabled: true,
-    lostWait: 15, promosEnabled: true, commDeducted: 0,
+    commission: 15,
+    base: 12,
+    perKm: 5.5,
+    perMin: 1.5,
+    minBalance: -200,
+    adminPin: 'admin123',
+    googleKey: '',
+    tomtomKey: '',
+    support: '',
+    radius: 20,
+    maxRaise: 30,
+    payHandle: '',
+    payName: '',
+    welcomePct: 10,
+    welcomeCode: 'WELCOME10',
+    welcomeTrips: 3,
+    welcomeEnabled: true,
+    driverRegBonus: 500,
+    refPct: 15,
+    refTrips: 3,
+    refEnabled: true,
+    discMax: 50,
+    tiers: '20:2,50:4,100:6',
+    bonusEnabled: true,
+    drefPct: 1,
+    drefTrips: 30,
+    drefEnabled: true,
+    lostWait: 15,
+    promosEnabled: true,
+    commDeducted: 0,
+    companyResetAt: 0,
     places: [
-      { n: 'وسط البلد', k: 7 }, { n: 'مدينة نصر', k: 12 },
-      { n: 'التجمع الخامس', k: 24 }, { n: 'مطار القاهرة', k: 19 }, { n: 'الجيزة', k: 11 }
+      { n: 'وسط البلد', k: 7 },
+      { n: 'مدينة نصر', k: 12 },
+      { n: 'التجمع الخامس', k: 24 },
+      { n: 'مطار القاهرة', k: 19 },
+      { n: 'الجيزة', k: 11 }
     ]
   }
 };
@@ -83,7 +112,12 @@ async function initDb() {
     await save();
     return;
   }
-  db.users = []; db.trips = []; db.pays = []; db.notes = []; db.tokens = {}; db.tgChats = {};
+  db.users = [];
+  db.trips = [];
+  db.pays = [];
+  db.notes = [];
+  db.tokens = {};
+  db.tgChats = {};
   for (const { kind, id: i, data } of r.rows) {
     snap.set(kind + i, JSON.stringify(data));
     if (kind === 'cfg') Object.assign(db.cfg, data);
@@ -94,6 +128,8 @@ async function initDb() {
     else if (kind === 'note') db.notes.push(data);
     else if (kind === 'token') db.tokens[i] = data.uid;
   }
+  db.cfg.tomtomKey = db.cfg.tomtomKey || '';
+  if (!Number.isFinite(Number(db.cfg.perMin))) db.cfg.perMin = 1.5;
   db.trips.sort((a, b) => a.created - b.created);
   db.pays.sort((a, b) => a.ts - b.ts);
   db.notes.sort((a, b) => a.ts - b.ts);
@@ -110,7 +146,6 @@ const samePhone = (a, b) => {
   const x = String(a || '').replace(/\D/g, ''), y = String(b || '').replace(/\D/g, '');
   return !!x && !!y && (x === y || normPhone(x) === normPhone(y));
 };
-
 const km_ = (a, b) => {
   const r = x => x * Math.PI / 180;
   const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
@@ -118,9 +153,50 @@ const km_ = (a, b) => {
 };
 const id = () => crypto.randomBytes(5).toString('hex');
 const hash = (p, s) => crypto.createHash('sha256').update(s + p).digest('hex');
-const T = [{ n: 'اقتصادي', m: 1, i: '🚗' }, { n: 'مريح', m: 1.4, i: '🚙' }, { n: 'سكوتر', m: .65, i: '🛵' }];
+const T = [{ n: 'اقتصادي', m: 1, i: '🚗' }, { n: 'مريح', m: 1.4, i: '🚙' }, { n: 'سكوتر', m: 0.65, i: '🛵' }];
 const ACT = ['open', 'accepted', 'arrived', 'started'];
-const E = (m, c = 400) => { const e = new Error(m); e.code = c; throw e; };
+const E = (m, c = 400) => {
+  const e = new Error(m);
+  e.code = c;
+  throw e;
+};
+
+async function getRouteMetrics(from, dest) {
+  const fallbackKm = Math.max(0.3, km_(from, dest));
+  const fallbackMins = Math.max(1, Math.round((fallbackKm / 28) * 60));
+  if (typeof fetch !== 'function') return { km: fallbackKm, mins: fallbackMins };
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${dest.lng},${dest.lat}?overview=false`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const data = await res.json();
+      const rt = data && data.routes && data.routes[0];
+      if (rt && typeof rt.distance === 'number' && typeof rt.duration === 'number') {
+        return {
+          km: Math.max(0.3, +(rt.distance / 1000).toFixed(1)),
+          mins: Math.max(1, Math.round(rt.duration / 60))
+        };
+      }
+    }
+  } catch {}
+  return { km: fallbackKm, mins: fallbackMins };
+}
+
+function calcFareFromMetrics(cfg, ty, km, mins) {
+  const base = Number(cfg.base) || 0;
+  const hasPerKm = Number(cfg.perKm) > 0;
+  const perKm = hasPerKm ? Number(cfg.perKm) : 5;
+  const perMin = hasPerKm ? 0 : (Number(cfg.perMin) || 1.5);
+  return Math.max(10, Math.round(((base + km * perKm + mins * perMin) * (ty.m || 1)) / 5) * 5);
+}
+
+const voipSignals = new Map();
+function pushVoipSignal(tripId, fromUid, role, payload) {
+  const list = voipSignals.get(tripId) || [];
+  list.push({ id: id(), fromUid, role, payload, ts: Date.now() });
+  const cutoff = Date.now() - 15 * 60 * 1000;
+  voipSignals.set(tripId, list.filter(x => x.ts >= cutoff).slice(-120));
+}
 
 const isOpen = kind => {
   const c = db.cfg;
@@ -145,26 +221,46 @@ const cfgPub = () => {
   return {
     googleKey: c.googleKey || '',
     tomtomKey: c.tomtomKey || '',
-    support: c.support, radius: c.radius, maxRaise: c.maxRaise,
-    payHandle: c.payHandle, payName: c.payName,
-    welcomePct: c.welcomePct, welcomeCode: c.welcomeCode, welcomeTrips: c.welcomeTrips,
+    support: c.support || '',
+    radius: c.radius,
+    maxRaise: c.maxRaise,
+    payHandle: c.payHandle || '',
+    payName: c.payName || '',
+    welcomePct: c.welcomePct,
+    welcomeCode: c.welcomeCode,
+    welcomeTrips: c.welcomeTrips,
     welcomeEnabled: c.welcomeEnabled !== false,
-    refPct: c.refPct, refTrips: c.refTrips, refEnabled: c.refEnabled !== false,
-    drefPct: c.drefPct, drefTrips: c.drefTrips, drefEnabled: c.drefEnabled !== false,
+    refPct: c.refPct,
+    refTrips: c.refTrips,
+    refEnabled: c.refEnabled !== false,
+    drefPct: c.drefPct,
+    drefTrips: c.drefTrips,
+    drefEnabled: c.drefEnabled !== false,
     bonusEnabled: c.bonusEnabled !== false,
-    driverRegBonus: c.driverRegBonus, discMax: c.discMax, tiers: c.tiers,
-    lostWait: c.lostWait, promosEnabled: c.promosEnabled !== false,
+    driverRegBonus: c.driverRegBonus,
+    discMax: c.discMax,
+    tiers: c.tiers,
+    lostWait: c.lostWait,
+    promosEnabled: c.promosEnabled !== false,
     tgBotUsername: TG_BOT_USERNAME,
-    base: c.base, perKm: c.perKm, perMin: c.perMin ?? 0.75,
-    commission: c.commission, minBalance: c.minBalance,
-    places: c.places, types: T
+    base: c.base,
+    perKm: c.perKm,
+    perMin: Number.isFinite(Number(c.perMin)) ? Number(c.perMin) : 1.5,
+    commission: c.commission,
+    minBalance: c.minBalance,
+    places: c.places,
+    types: T
   };
 };
 
 const active = u => db.trips.find(t => (t.pid === u.id || t.did === u.id) && ACT.includes(t.status));
 const user = i => db.users.find(u => u.id === i) || E('مستخدم غير موجود', 404);
 const token = uid => { const t = id() + id() + id(); db.tokens[t] = uid; save(); return t; };
-const genCode = role => { let c; do { c = (role === 'driver' ? 'D' : 'P') + crypto.randomBytes(3).toString('hex').toUpperCase(); } while (db.users.some(u => u.code === c)); return c; };
+const genCode = role => {
+  let c;
+  do { c = (role === 'driver' ? 'D' : 'P') + crypto.randomBytes(3).toString('hex').toUpperCase(); } while (db.users.some(u => u.code === c));
+  return c;
+};
 const tiers = () => String(db.cfg.tiers || '').split(',').map(x => x.split(':').map(Number)).filter(a => a[0] > 0 && a[1] > 0).map(a => ({ n: a[0], p: a[1] })).sort((a, b) => a.n - b.n);
 const monthStart = () => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
@@ -184,9 +280,7 @@ const promosOf = u => {
 };
 
 const driverBonus = u => {
-  if (!isOpen('bonus')) {
-    return { cnt: 0, pct: 0, next: null, total: 0, disabled: true };
-  }
+  if (!isOpen('bonus')) return { cnt: 0, pct: 0, next: null, total: 0, disabled: true };
   const cnt = db.trips.filter(x => x.did === u.id && x.status === 'completed' && x.done >= monthStart()).length;
   const ts = tiers(), cur = ts.filter(x => cnt >= x.n).pop(), nx = ts.find(x => x.n > cnt);
   return {
@@ -213,9 +307,11 @@ function completeTrip(t, d) {
       if (t.promo.type !== 'welcome') p.left--;
     }
   }
-  t.disc = disc; t.net = g - disc;
+  t.disc = disc;
+  t.net = g - disc;
   t.comm = +(g * c.commission / 100).toFixed(2);
-  t.rate = c.commission; t.done = Date.now();
+  t.rate = c.commission;
+  t.done = Date.now();
 
   let bonusAmt = 0;
   if (isOpen('bonus')) {
@@ -301,7 +397,7 @@ async function pollTelegram() {
         if (txt === '/start' || !digits) {
           await tgApi('sendMessage', {
             chat_id: chatId,
-            text: 'أهلًا بك في بوت استعادة كلمة السر لتطبيق وصلني (Wassalni) 🚗\nأرسل رقم موبايلك المسجل في التطبيق (مثال: 01012345678) لربط حسابك واستلام أكواد استعادة كلمة السر.'
+            text: 'أهلًا بك في بوت استعادة كلمة السر لتطبيق وصلني (Wassalni) 🚗\nأرسل رقم موبايلك المسجل في التطبيق لربط حسابك واستلام أكواد استعادة كلمة السر.'
           });
           continue;
         }
@@ -321,8 +417,7 @@ async function pollTelegram() {
         }
       }
     }
-  } catch {}
-  finally {
+  } catch {} finally {
     tgBusy = false;
     setTimeout(pollTelegram, 1500);
   }
@@ -344,7 +439,7 @@ async function route(P, b, me) {
   const c = db.cfg;
 
   if (P === 'register') {
-    if (!b.name || !/^\d{8,15}$/.test(b.phone) || !/^\d{4,6}$/.test(b.pin)) E('الاسم، رقم الموبايل (أرقام)، والـ PIN (٤ إلى ٦ أرقام) مطلوبين');
+    if (!b.name || !/^\d{8,15}$/.test(b.phone) || !/^\d{4,6}$/.test(b.pin)) E('الاسم، رقم الموبايل، والـ PIN مطلوبين');
     if (db.users.some(x => x.phone === b.phone && !x.archived)) E('الرقم مسجل قبل كده');
     const priorAccount = db.users.find(x => x.phone === b.phone && x.archived);
     const d = b.role === 'driver';
@@ -383,8 +478,8 @@ async function route(P, b, me) {
     u.resetCodeExpires = Date.now() + 10 * 60 * 1000;
     await save();
     const sent = await sendTelegramResetCode(u.phone, code);
-    if (!sent) E(`رقمك غير مربوط ببوت التليجرام @${TG_BOT_USERNAME} بعد.`);
-    return { sent: true, message: `تم إرسال كود الاستعادة إلى @${TG_BOT_USERNAME}` };
+    if (!sent) E(`رقمك غير مربوط ببوت التليجرام بعد. افتح البوت @${TG_BOT_USERNAME} وأرسل رقمك (${u.phone}) ثم أعد المحاولة.`);
+    return { sent: true, message: `تم إرسال كود الاستعادة إلى بوت التليجرام @${TG_BOT_USERNAME}.` };
   }
 
   if (P === 'password/confirm') {
@@ -406,7 +501,7 @@ async function route(P, b, me) {
 
   if (P === 'login') {
     if (b.phone === 'admin' && b.pin === c.adminPin) return { token: token('admin') };
-    const u = db.users.find(x => !x.archived && samePhone(x.phone, b.phone || '') && x.ph === hash(b.pin || '', x.phone));
+    const u = db.users.find(x => !x.archived && samePhone(x.phone, b.phone || '') && x.ph === hash(b.pin || '', b.phone));
     if (!u) E('الرقم أو الـ PIN غلط', 401);
     return { token: token(u.id) };
   }
@@ -423,12 +518,10 @@ async function route(P, b, me) {
     let t = me.role === 'admin' ? null : active(me);
     if (!t && me.role === 'passenger') t = db.trips.find(x => x.pid === me.id && x.status === 'completed' && !x.rated);
     const d = t && t.did && db.users.find(u => u.id === t.did);
-    const callSig = t ? (db.callsSignaling[t.id] || null) : null;
     return {
       user: me.role === 'admin' ? me : pub(me),
       cfg: cfgPub(),
       trip: t || null,
-      callSig,
       inbox: me.role === 'admin' ? [] : (me.inbox || []).filter(m => !m.read).slice(-5),
       lostl: me.role === 'driver' ? db.trips.filter(x => x.did === me.id && x.lost && x.lost.status === 'open').slice(-3).map(x => ({ id: x.id, pname: x.pname, pphone: x.pphone, to: x.to, msgs: x.msgs, lost: x.lost })) : [],
       promos: promosOf(me),
@@ -512,6 +605,7 @@ async function route(P, b, me) {
     if (P === 'admin/docs') {
       const u = user(b.id); if (u.role !== 'driver') E('للسواقين فقط');
       u.docsOk = !!b.ok; u.docsRej = !b.ok;
+      push(u, b.ok ? '✅ تم قبول مستنداتك من الإدارة' : '❌ تم رفض المستندات.', b.ok ? 'info' : 'urgent');
       await save(); return {};
     }
 
@@ -526,6 +620,7 @@ async function route(P, b, me) {
 
     if (P === 'admin/reset') {
       const u = db.users.find(x => x.id === String(b.id || '') || (b.phone && x.phone === String(b.phone))) || E('المستخدم غير موجود', 404);
+      if (u.archived) E('الحساب مؤرشف بالفعل');
       if (active(u)) E('لا يمكن إعادة تسجيل حساب لديه رحلة جارية.');
       u.archived = true; u.archivedAt = Date.now(); u.online = false;
       for (const [tk, uid] of Object.entries(db.tokens)) if (uid === u.id) delete db.tokens[tk];
@@ -538,22 +633,28 @@ async function route(P, b, me) {
       if (!(amount > 0 && amount <= 100000)) E('المبلغ غير صحيح');
       c.commDeducted = +((Number(c.commDeducted) || 0) + amount).toFixed(2);
       u.walletBalance = +((Number(u.walletBalance) || 0) + amount).toFixed(2);
-      await save(); return { walletBalance: u.walletBalance, commission: commAvail() };
+      push(u, '💳 تم إضافة ' + amount + ' ج.م إلى محفظة وصلني.');
+      await save();
+      return { walletBalance: u.walletBalance, commission: commAvail() };
     }
 
     if (P === 'admin/company-reset') {
       if (String(b.pin || '') !== String(c.adminPin || '')) E('كلمة سر الإدارة غير صحيحة', 403);
       c.companyResetAt = Date.now();
       c.commDeducted = 0;
-      await save(); return { resetAt: c.companyResetAt };
+      await save();
+      return { resetAt: c.companyResetAt };
     }
 
     if (P === 'admin/user') {
       const u = user(b.id);
       if (typeof b.approved === 'boolean') {
-        if (b.approved && !u.approved && u.role === 'driver' && !u.regPaid && c.driverRegBonus > 0) {
-          u.balance = +((Number(u.balance) || 0) + c.driverRegBonus).toFixed(2);
-          u.regPaid = true;
+        if (b.approved && !u.approved) {
+          push(u, '✅ تم اعتماد حسابك.');
+          if (u.role === 'driver' && !u.regPaid && c.driverRegBonus > 0) {
+            u.balance = +((Number(u.balance) || 0) + c.driverRegBonus).toFixed(2);
+            u.regPaid = true;
+          }
         }
         u.approved = b.approved;
       }
@@ -563,6 +664,7 @@ async function route(P, b, me) {
         if (!(amt > 0 && amt <= 100000)) E('المبلغ غير صحيح');
         c.commDeducted = +((Number(c.commDeducted) || 0) + amt).toFixed(2);
         u.balance = +((Number(u.balance) || 0) + amt).toFixed(2);
+        push(u, '💰 الإدارة أضافت ' + amt + ' ج.م لرصيدك');
       }
       await save(); return {};
     }
@@ -571,8 +673,9 @@ async function route(P, b, me) {
       const n = (v, lo, hi) => { v = +v; if (!(v >= lo && v <= hi)) E('قيمة غير صحيحة'); return v; };
       if (b.commission !== undefined) c.commission = n(b.commission, 0, 60);
       if (b.base !== undefined) c.base = n(b.base, 0, 500);
-      if (b.perKm !== undefined) c.perKm = n(b.perKm, 0, 100);
-      if (b.perMin !== undefined) c.perMin = n(b.perMin, 0, 50);
+      if (b.perKm !== undefined && String(b.perKm) !== '') c.perKm = n(b.perKm, 0, 100);
+      else if (b.perKm === '') c.perKm = 0;
+      if (b.perMin !== undefined && String(b.perMin) !== '') c.perMin = n(b.perMin, 0, 50);
       if (b.minBalance !== undefined) c.minBalance = n(b.minBalance, -100000, 0);
       if (b.adminPin) c.adminPin = String(b.adminPin).slice(0, 20);
       if (b.radius !== undefined) c.radius = n(b.radius, 1, 200);
@@ -607,26 +710,25 @@ async function route(P, b, me) {
   }
 
   if (P === 'trips') {
-    if (me.role !== 'passenger') E('للركاب فقط', 403); if (active(me)) E('عندك رحلة شغالة');
+    if (me.role !== 'passenger') E('للركاب فقط', 403);
+    if (active(me)) E('عندك رحلة شغالة');
     const pt = p => p && Math.abs(+p.lat) <= 90 && Math.abs(+p.lng) <= 180 ? { lat: +p.lat, lng: +p.lng } : E('موقع غير صحيح');
     const from = pt(b.from), dest = pt(b.to), ty = T[b.type] || E('نوع غير صحيح');
-    const km = +b.km > 0 ? +(+b.km).toFixed(1) : km_(from, dest);
-    const mins = +b.mins > 0 ? +(+b.mins).toFixed(1) : Math.max(2, +(km * 2.5).toFixed(1));
-    if (km < .3 || km > 500) E('المسافة غير مناسبة');
-    const effPerKm = Number(c.perKm) > 0 ? Number(c.perKm) : 5;
-    const effPerMin = Number(c.perMin) > 0 ? Number(c.perMin) : 0.75;
-    const rawFare = Number(c.perKm) > 0 ? (c.base + km * Number(c.perKm)) : (c.base + km * effPerKm + mins * effPerMin);
-    const s = Math.max(10, Math.round((rawFare * ty.m) / 5) * 5);
+    const metrics = await getRouteMetrics(from, dest);
+    const km = Number(b.km) > 0 ? +Number(b.km).toFixed(1) : metrics.km;
+    const mins = Number(b.mins) > 0 ? Math.round(Number(b.mins)) : metrics.mins;
+    if (km < 0.3 || km > 500) E('المسافة غير مناسبة');
+    const s = calcFareFromMetrics(c, ty, km, mins);
     const bp = promosOf(me).sort((x, y) => y.pct - x.pct)[0];
     db.trips.push({
       id: id(), pid: me.id, pname: me.name, pphone: me.phone,
       to: String(b.to.name || 'الوجهة على الخريطة').slice(0, 80),
       fromName: String(b.from.name || 'موقع الراكب').slice(0, 80),
       from, dest, km, mins, type: ty.n,
-      fare: Math.min(Math.max(Math.round(+b.fare) || s, Math.ceil(s * .5)), Math.round(s * (1 + c.maxRaise / 100))),
+      fare: Math.min(Math.max(Math.round(+b.fare) || s, Math.ceil(s * 0.5)), Math.round(s * (1 + c.maxRaise / 100))),
       sug: s, pay: ['instapay', 'wallet'].includes(b.pay) ? b.pay : 'cash',
       promo: bp ? { id: bp.id, pct: bp.pct, type: bp.type } : null,
-      status: 'open', offers: [], msgs: [], calls: [], recordings: [], created: Date.now()
+      status: 'open', offers: [], msgs: [], calls: [], voipRecordings: [], created: Date.now()
     });
     await save(); return {};
   }
@@ -647,10 +749,10 @@ async function route(P, b, me) {
     if (me.role !== 'driver' || !me.approved || me.blocked || !me.online || me.balance < c.minBalance) E('مش مسموح لك بتقديم عروض', 403);
     if (active(me)) E('عندك رحلة شغالة');
     const t = db.trips.find(x => x.id === b.tid && x.status === 'open') || E('الطلب مش متاح');
-    if (t.pay === 'instapay' && !me.wallet) E('الراكب اختار إنستا باي، سجّل رقم المحفظة في بياناتك الأول');
+    if (t.pay === 'instapay' && !me.wallet) E('سجّل رقم المحفظة في بياناتك الأول');
     t.offers = t.offers || [];
     const g0 = t.sug || t.fare, cap = Math.round(g0 * (1 + c.maxRaise / 100)), pr0 = Math.round(+b.price) || 0;
-    if (pr0 < Math.ceil(g0 * .5) || pr0 > cap) E('السعر لازم يكون بين ' + Math.ceil(g0 * .5) + ' و ' + cap + ' ج.م');
+    if (pr0 < Math.ceil(g0 * 0.5) || pr0 > cap) E('السعر لازم يكون بين ' + Math.ceil(g0 * 0.5) + ' و ' + cap + ' ج.م');
     const o = t.offers.find(x => x.did === me.id), r = {
       did: me.id, name: me.name, car: me.car, plate: me.plate,
       rating: me.rc ? +(me.rs / me.rc).toFixed(1) : 5,
@@ -677,6 +779,7 @@ async function route(P, b, me) {
   if (P === 'pay') {
     if (me.role !== 'driver') E('للسواقين فقط', 403);
     const amt = Math.round(+b.amount * 100) / 100; if (!(amt > 0 && amt <= 100000)) E('المبلغ غير صحيح');
+    if (db.pays.some(x => x.did === me.id && x.status === 'pending')) E('عندك طلب سداد تحت المراجعة بالفعل');
     const p = { id: id(), did: me.id, dname: me.name, dphone: me.phone, car: me.car, plate: me.plate, amount: amt, ref: String(b.ref || '').slice(0, 60), status: 'pending', ts: Date.now() };
     db.pays.push(p);
     await save(); return {};
@@ -688,7 +791,7 @@ async function route(P, b, me) {
     if (me.role !== 'driver') E('للسواقين فقط', 403);
     const buf = Buffer.from(String(b.pdf || ''), 'base64');
     if (buf.length < 100 || buf.length > 12e6 || buf.slice(0, 4).toString() !== '%PDF') E('ملف غير صالح');
-    fs.mkdirSync(UP, { recursive: true }); fs.writeFileSync(path.join(UP, me.id + '.pdf'), buf);
+    fs.writeFileSync(path.join(UP, me.id + '.pdf'), buf);
     me.docs = Date.now(); me.docsOk = false; me.docsRej = false;
     await save(); return {};
   }
@@ -702,7 +805,10 @@ async function route(P, b, me) {
     me.balance = +((Number(me.balance) || 0) - amount).toFixed(2);
     pu.walletBalance = +((Number(pu.walletBalance) || 0) + amount).toFixed(2);
     t.walletTransferDone = +((Number(t.walletTransferDone) || 0) + amount).toFixed(2);
-    await save(); return { walletBalance: pu.walletBalance, driverBalance: me.balance };
+    t.walletTransferAt = Date.now();
+    push(pu, '💳 السائق أضاف ' + amount + ' ج.م إلى محفظتك.');
+    await save();
+    return { walletBalance: pu.walletBalance, driverBalance: me.balance };
   }
 
   if (P === 'history') {
@@ -712,58 +818,12 @@ async function route(P, b, me) {
         lost: x.lost || null, msgs: x.lost ? x.msgs : undefined, dphone: x.dphone, pphone: x.pphone,
         comm: x.comm, status: x.status, type: x.type, dname: x.dname, pname: x.pname, created: x.created,
         cby: x.cby, walletTransferDone: x.walletTransferDone || 0, walletPaid: x.walletPaid || 0,
-        cashRemainder: x.cashRemainder || 0, pay: x.pay, recordings: x.recordings || []
+        cashRemainder: x.cashRemainder || 0, pay: x.pay
       }));
   }
 
   const t = db.trips.find(x => x.id === b.tid);
   if (P === 'inboxread') { (me.inbox || []).forEach(m => { m.read = true; }); await save(); return {}; }
-
-  // VoIP signaling between passenger ('p') and driver ('d')
-  if (P === 'call/signal') {
-    if (!t || (t.pid !== me.id && t.did !== me.id)) E('الرحلة غير متاحة للاتصال');
-    const roleSide = t.pid === me.id ? 'p' : 'd';
-    const room = db.callsSignaling[t.id] || (db.callsSignaling[t.id] = { messages: [] });
-    if (b.action === 'send' && b.signal) {
-      room.messages.push({ id: id(), from: roleSide, signal: b.signal, ts: Date.now() });
-      if (room.messages.length > 100) room.messages.shift();
-      if (b.signal.type === 'offer') {
-        t.calls = t.calls || [];
-        t.calls.push({ f: roleSide, kind: 'voip', ts: Date.now() });
-      }
-      await save();
-    } else if (b.action === 'hangup') {
-      room.messages.push({ id: id(), from: roleSide, signal: { type: 'hangup' }, ts: Date.now() });
-      await save();
-    }
-    const after = Number(b.after || 0);
-    const newMsgs = room.messages.filter(m => m.ts > after && m.from !== roleSide);
-    return { messages: newMsgs, now: Date.now() };
-  }
-
-  // Save VoIP recorded audio blob (base64 data url or raw base64)
-  if (P === 'call/record') {
-    if (!t || (t.pid !== me.id && t.did !== me.id)) E('غير مسموح');
-    const roleSide = t.pid === me.id ? 'p' : 'd';
-    const raw = String(b.audioBase64 || '').replace(/^data:audio\/[^;]+;base64,/, '');
-    const buf = Buffer.from(raw, 'base64');
-    if (buf.length < 200 || buf.length > 15e6) E('تسجيل صوتي غير صالح أو فارغ');
-    fs.mkdirSync(CALLS_DIR, { recursive: true });
-    const recId = id();
-    const ext = String(b.ext || 'webm').replace(/[^a-z0-9]/gi, '').slice(0, 6) || 'webm';
-    const fileName = `${t.id}_${recId}.${ext}`;
-    fs.writeFileSync(path.join(CALLS_DIR, fileName), buf);
-    t.recordings = t.recordings || [];
-    t.recordings.push({
-      id: recId,
-      from: roleSide,
-      fileName,
-      durationSec: Math.max(1, Math.round(Number(b.durationSec) || 1)),
-      ts: Date.now()
-    });
-    await save();
-    return { ok: true, id: recId };
-  }
 
   if (P === 'calllog') {
     if (!t || (t.pid !== me.id && t.did !== me.id)) E('مينفعش');
@@ -772,10 +832,53 @@ async function route(P, b, me) {
     await save(); return {};
   }
 
+  if (P === 'voip/signal') {
+    if (!t || (t.pid !== me.id && t.did !== me.id)) E('مينفعش', 403);
+    const role = t.pid === me.id ? 'p' : 'd';
+    if (b.event) {
+      pushVoipSignal(t.id, me.id, role, b.event);
+      if (b.event.type === 'offer') {
+        (t.calls = t.calls || []).push({ f: role, ts: Date.now(), voip: true });
+        if (t.calls.length > 50) t.calls.shift();
+        await save();
+      }
+    }
+    const since = Number(b.since) || 0;
+    const all = voipSignals.get(t.id) || [];
+    const incoming = all.filter(x => x.ts > since && x.fromUid !== me.id);
+    const latestTs = all.length ? all[all.length - 1].ts : since;
+    return { signals: incoming, ts: latestTs };
+  }
+
+  if (P === 'voip/record') {
+    if (!t || (t.pid !== me.id && t.did !== me.id)) E('مينفعش', 403);
+    const base64Str = String(b.audioBase64 || '').replace(/^data:audio\/[^;]+;base64,/, '');
+    const buf = Buffer.from(base64Str, 'base64');
+    if (!buf.length || buf.length > 25 * 1024 * 1024) E('ملف التسجيل غير صالح');
+    const isMp4 = String(b.mime || '').includes('mp4') || String(b.mime || '').includes('aac');
+    const ext = isMp4 ? 'm4a' : 'webm';
+    const fileName = `${t.id}_${Date.now()}_${id()}.${ext}`;
+    fs.writeFileSync(path.join(VOIP_DIR, fileName), buf);
+    const rec = {
+      id: id(),
+      file: fileName,
+      mime: b.mime || (isMp4 ? 'audio/mp4' : 'audio/webm'),
+      by: t.pid === me.id ? 'p' : 'd',
+      durationSec: Math.max(0, Math.round(Number(b.durationSec) || 0)),
+      ts: Date.now()
+    };
+    t.voipRecordings = t.voipRecordings || [];
+    t.voipRecordings.push(rec);
+    await save();
+    return { ok: true, recordingId: rec.id };
+  }
+
   if (P === 'lost') {
     if (!t || t.pid !== me.id || t.status !== 'completed' || !t.did) E('مينفعش');
+    if (t.lost && t.lost.status === 'open') E('البلاغ مفتوح بالفعل');
     t.lost = { ts: Date.now(), status: 'open', escalated: false };
     (t.msgs = t.msgs || []).push({ f: 'p', t: '🚨 رسالة هامة: أنا ' + me.name + ' فقدت شيئًا في رحلتك.', ts: Date.now(), urgent: 1 });
+    push(user(t.did), '🚨 رسالة هامة: الراكب ' + me.name + ' فقد شيئًا في رحلتك.', 'urgent');
     await save(); return {};
   }
 
@@ -785,17 +888,19 @@ async function route(P, b, me) {
     if (me.role !== 'driver' || !me.approved || me.blocked || !me.online || me.balance < c.minBalance) E('مش مسموح لك بقبول طلبات', 403);
     if (active(me)) E('عندك رحلة شغالة');
     if (!t || t.status !== 'open') E('الطلب اتاخد أو اتلغى');
-    if (t.pay === 'instapay' && !me.wallet) E('الراكب اختار إنستا باي، سجّل رقم المحفظة في بياناتك الأول');
+    if (t.pay === 'instapay' && !me.wallet) E('سجّل رقم المحفظة في بياناتك الأول');
     if (t.pay === 'wallet') {
       const pu = user(t.pid), gross = t.fare || t.sug;
       const promoActive = t.promo && isOpen(t.promo.type || 'admin');
-      const disc = promoActive ? Math.min(c.discMax, Math.round(gross * t.promo.pct / 100)) : 0;
+      const promoPct = promoActive ? t.promo.pct : 0;
+      const disc = promoActive ? Math.min(c.discMax, Math.round(gross * promoPct / 100)) : 0;
       const due = Math.max(0, gross - disc);
       const wb = Math.max(0, Number(pu.walletBalance) || 0);
       const wPaid = +Math.min(wb, due).toFixed(2);
+      const cashRem = +(due - wPaid).toFixed(2);
       pu.walletBalance = +(wb - wPaid).toFixed(2);
       t.walletPaid = wPaid;
-      t.cashRemainder = +(due - wPaid).toFixed(2);
+      t.cashRemainder = cashRem;
     }
     Object.assign(t, { did: me.id, dname: me.name, dphone: me.phone, dwallet: me.wallet || '', car: me.car, plate: me.plate, price: t.fare, status: 'accepted', acc: Date.now() });
     await save(); return {};
@@ -804,7 +909,7 @@ async function route(P, b, me) {
   if (P === 'reprice') {
     if (!t || t.pid !== me.id || t.status !== 'open') E('مينفعش');
     const g = t.sug || t.fare;
-    t.fare = Math.min(Math.max(Math.round(+b.fare) || t.fare, Math.ceil(g * .5)), Math.round(g * (1 + c.maxRaise / 100)));
+    t.fare = Math.min(Math.max(Math.round(+b.fare) || t.fare, Math.ceil(g * 0.5)), Math.round(g * (1 + c.maxRaise / 100)));
     await save(); return {};
   }
 
@@ -818,17 +923,19 @@ async function route(P, b, me) {
   if (P === 'accept') {
     if (!t || t.pid !== me.id || t.status !== 'open') E('الطلب مش متاح');
     const o = t.offers.find(x => x.did === b.did) || E('العرض مش موجود'), d = user(o.did);
-    if (active(d)) E('السواق بقى مشغول، اختار عرض تاني');
+    if (active(d)) E('السواق بقى مشغول');
     if (t.pay === 'wallet') {
       const pu = user(t.pid), gross = o.price;
       const promoActive = t.promo && isOpen(t.promo.type || 'admin');
-      const disc = promoActive ? Math.min(c.discMax, Math.round(gross * t.promo.pct / 100)) : 0;
+      const promoPct = promoActive ? t.promo.pct : 0;
+      const disc = promoActive ? Math.min(c.discMax, Math.round(gross * promoPct / 100)) : 0;
       const due = Math.max(0, gross - disc);
       const wb = Math.max(0, Number(pu.walletBalance) || 0);
       const wPaid = +Math.min(wb, due).toFixed(2);
+      const cashRem = +(due - wPaid).toFixed(2);
       pu.walletBalance = +(wb - wPaid).toFixed(2);
       t.walletPaid = wPaid;
-      t.cashRemainder = +(due - wPaid).toFixed(2);
+      t.cashRemainder = cashRem;
     }
     Object.assign(t, { did: d.id, dname: d.name, dphone: d.phone, dwallet: d.wallet || '', car: d.car, plate: d.plate, price: o.price, status: 'accepted' });
     await save(); return {};
@@ -872,16 +979,22 @@ initDb().then(() => {
     r.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     r.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     if (q.method === 'OPTIONS') { r.writeHead(204); return r.end(); }
+
     if (!p.startsWith('/api/')) {
+      const htmlPath = fs.existsSync(path.join(__dirname, 'app.html'))
+        ? path.join(__dirname, 'app.html')
+        : path.join(__dirname, 'app_4.html');
       r.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8' });
-      return r.end(fs.readFileSync(path.join(__dirname, 'app.html')));
+      return r.end(fs.readFileSync(htmlPath));
     }
+
     let b = {};
     if (q.method === 'POST') {
       let s = '';
-      for await (const x of q) { s += x; if (s.length > 16e6) { r.writeHead(413); return r.end(); } }
+      for await (const x of q) { s += x; if (s.length > 26e6) { r.writeHead(413); return r.end(); } }
       try { b = JSON.parse(s || '{}'); } catch {}
     }
+
     if (p === '/api/tts' && q.method === 'POST') {
       try {
         const text = String(b.text || '').trim().slice(0, 200);
@@ -899,26 +1012,35 @@ initDb().then(() => {
         return r.end();
       }
     }
+
     const uid = db.tokens[(q.headers.authorization || '').slice(7)];
     const me = uid === 'admin' ? { id: 'admin', role: 'admin', name: 'الإدارة' } : db.users.find(u => u.id === uid);
     if (me && me.role !== 'admin') me.seen = Date.now();
+
     if (p.startsWith('/api/admin/doc/')) {
       const f = path.join(UP, p.split('/').pop().replace(/[^a-f0-9]/g, '') + '.pdf');
       if (!me || me.role !== 'admin' || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
       r.writeHead(200, { 'Content-Type': 'application/pdf' });
-      return r.end(fs.readFileSync(f));
+      return fs.createReadStream(f).pipe(r);
     }
-    if (p.startsWith('/api/admin/call-audio/')) {
-      const safeName = path.basename(p).replace(/[^a-zA-Z0-9_.-]/g, '');
-      const f = path.join(CALLS_DIR, safeName);
-      if (!me || me.role !== 'admin' || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
-      r.writeHead(200, { 'Content-Type': 'audio/webm' });
-      return r.end(fs.readFileSync(f));
+
+    if (p.startsWith('/api/admin/voip/')) {
+      if (!me || me.role !== 'admin') { r.writeHead(403); return r.end(); }
+      const safeName = path.basename(p.split('/').pop() || '').replace(/[^a-zA-Z0-9._-]/g, '');
+      const fullPath = path.join(VOIP_DIR, safeName);
+      if (!safeName || !fs.existsSync(fullPath)) { r.writeHead(404); return r.end(); }
+      const ct = safeName.endsWith('.m4a') ? 'audio/mp4' : 'audio/webm';
+      r.writeHead(200, { 'Content-Type': ct, 'Accept-Ranges': 'bytes' });
+      return fs.createReadStream(fullPath).pipe(r);
     }
+
     const send = (o, c = 200) => { r.writeHead(c, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(o)); };
     try { send(await route(p.slice(5), b, me)); } catch (e) { send({ error: e.message }, e.code || 400); }
   }).listen(PORT, '0.0.0.0', () => {
     console.log('\nوصلني - Wassalni شغال ✔\n  على الكمبيوتر:  http://localhost:' + PORT);
+    for (const l of Object.values(os.networkInterfaces()).flat()) {
+      if (l.family === 'IPv4' && !l.internal) console.log('  على الموبايل (نفس الواي فاي):  http://' + l.address + ':' + PORT);
+    }
     console.log('  دخول الإدارة: رقم الموبايل admin و PIN: ' + db.cfg.adminPin + '\n');
   });
 }).catch(e => { console.error('تعذر الاتصال بـ PostgreSQL:', e.message); process.exit(1); });
