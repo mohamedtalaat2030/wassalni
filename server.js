@@ -1,4 +1,3 @@
-// Wassalni local server. Run: node server.js  (Node 18+, no npm install needed)
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
 const { Pool } = require('pg');
 
@@ -17,7 +16,7 @@ let db = {
   tgChats: {},
   cfg: {
     commission: 15, base: 12, perKm: 5.5, minBalance: -200, adminPin: 'admin123',
-    googleKey: '', support: '', radius: 20, maxRaise: 30, payHandle: '', payName: '',
+    googleKey: '', tomtomKey: '', support: '', radius: 20, maxRaise: 30, payHandle: '', payName: '',
     welcomePct: 10, welcomeCode: 'WELCOME10', welcomeTrips: 3, welcomeEnabled: true,
     driverRegBonus: 500, refPct: 15, refTrips: 3, refEnabled: true,
     discMax: 50, tiers: '20:2,50:4,100:6', bonusEnabled: true,
@@ -30,9 +29,11 @@ let db = {
   }
 };
 
-const useSSL = Boolean(process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost') && !process.env.DATABASE_URL.includes('127.0.0.1'));
+const NEON_DB_URL = 'postgresql://neondb_owner:npg_EdZPUO19BMnl@ep-cold-pine-bejpb2r9-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require';
+const dbUrl = process.env.DATABASE_URL || NEON_DB_URL;
+const useSSL = Boolean(dbUrl && !dbUrl.includes('localhost') && !dbUrl.includes('127.0.0.1'));
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/wassalni',
+  connectionString: dbUrl,
   ssl: useSSL ? { rejectUnauthorized: false } : false
 });
 const snap = new Map();
@@ -64,7 +65,7 @@ async function initDb() {
   await pool.query('create table if not exists docs(kind text, id text, data jsonb not null, primary key(kind,id))');
   const r = await pool.query('select kind,id,data from docs');
   if (!r.rows.length) {
-    try { Object.assign(db, JSON.parse(fs.readFileSync(F, 'utf8'))); console.log('تم نقل data.json إلى PostgreSQL'); } catch {}
+    try { Object.assign(db, JSON.parse(fs.readFileSync(F, 'utf8'))); } catch {}
     await save();
     return;
   }
@@ -107,6 +108,16 @@ const T = [{ n: 'اقتصادي', m: 1, i: '🚗' }, { n: 'مريح', m: 1.4, i:
 const ACT = ['open', 'accepted', 'arrived', 'started'];
 const E = (m, c = 400) => { const e = new Error(m); e.code = c; throw e; };
 
+const calcTripEstimate = (cfg, km, mins, mult = 1) => {
+  const base = Number.isFinite(+cfg.base) && +cfg.base >= 0 ? +cfg.base : 12;
+  const perKmRaw = cfg.perKm === '' || cfg.perKm === null || cfg.perKm === undefined ? NaN : +cfg.perKm;
+  const effectivePerKm = Number.isFinite(perKmRaw) && perKmRaw > 0 ? perKmRaw : 5.5;
+  const effectiveMin = Number.isFinite(+mins) && +mins > 0 ? +mins : Math.max(1, Math.round(km * 2.5));
+  const perMinRate = Number.isFinite(perKmRaw) && perKmRaw > 0 ? 0 : 0.85;
+  const raw = (base + km * effectivePerKm + effectiveMin * perMinRate) * mult;
+  return Math.max(10, Math.round(raw / 5) * 5);
+};
+
 const isOpen = kind => {
   const c = db.cfg;
   if (c.promosEnabled === false) return false;
@@ -128,7 +139,8 @@ const pub = u => ({
 const cfgPub = () => {
   const c = db.cfg;
   return {
-    googleKey: c.googleKey, support: c.support, radius: c.radius, maxRaise: c.maxRaise,
+    googleKey: c.googleKey || '', tomtomKey: c.tomtomKey || '',
+    support: c.support, radius: c.radius, maxRaise: c.maxRaise,
     payHandle: c.payHandle, payName: c.payName,
     welcomePct: c.welcomePct, welcomeCode: c.welcomeCode, welcomeTrips: c.welcomeTrips,
     welcomeEnabled: c.welcomeEnabled !== false,
@@ -308,9 +320,7 @@ async function pollTelegram() {
         }
       }
     }
-  } catch (e) {
-    // تجاهل أخطاء الشبكة المؤقتة أثناء Polling
-  } finally {
+  } catch {} finally {
     tgBusy = false;
     setTimeout(pollTelegram, 1500);
   }
@@ -404,7 +414,7 @@ async function route(P, b, me) {
 
   if (P === 'login') {
     if (b.phone === 'admin' && b.pin === c.adminPin) return { token: token('admin') };
-    const u = db.users.find(x => !x.archived && samePhone(x.phone, b.phone || '') && x.ph === hash(b.pin || '', x.phone));
+    const u = db.users.find(x => !x.archived && samePhone(x.phone, b.phone || '') && x.ph === hash(b.pin || '', b.phone));
     if (!u) E('الرقم أو الـ PIN غلط', 401);
     return { token: token(u.id) };
   }
@@ -583,7 +593,7 @@ async function route(P, b, me) {
       const n = (v, lo, hi) => { v = +v; if (!(v >= lo && v <= hi)) E('قيمة غير صحيحة'); return v; };
       if (b.commission !== undefined) c.commission = n(b.commission, 0, 60);
       if (b.base !== undefined) c.base = n(b.base, 0, 500);
-      if (b.perKm !== undefined) c.perKm = n(b.perKm, 0, 100);
+      if (b.perKm !== undefined && b.perKm !== '') c.perKm = n(b.perKm, 0, 100);
       if (b.minBalance !== undefined) c.minBalance = n(b.minBalance, -100000, 0);
       if (b.adminPin) c.adminPin = String(b.adminPin).slice(0, 20);
       if (b.radius !== undefined) c.radius = n(b.radius, 1, 200);
@@ -605,7 +615,8 @@ async function route(P, b, me) {
       if (b.tiers !== undefined) c.tiers = String(b.tiers).replace(/[^0-9:,]/g, '').slice(0, 100);
       if (b.payHandle !== undefined) c.payHandle = String(b.payHandle).trim().slice(0, 60);
       if (b.payName !== undefined) c.payName = String(b.payName).trim().slice(0, 60);
-      if (b.googleKey !== undefined) c.googleKey = String(b.googleKey).trim().slice(0, 100);
+      if (b.googleKey !== undefined) c.googleKey = String(b.googleKey).trim().slice(0, 120);
+      if (b.tomtomKey !== undefined) c.tomtomKey = String(b.tomtomKey).trim().slice(0, 120);
       if (b.support !== undefined) c.support = String(b.support).replace(/\D/g, '').slice(0, 15);
       if (typeof b.promosEnabled === 'boolean') c.promosEnabled = b.promosEnabled;
       if (b.addPlace) c.places.push({ n: String(b.addPlace.n).slice(0, 40), k: n(b.addPlace.k, 1, 500) });
@@ -619,15 +630,18 @@ async function route(P, b, me) {
   if (P === 'trips') {
     if (me.role !== 'passenger') E('للركاب فقط', 403); if (active(me)) E('عندك رحلة شغالة');
     const pt = p => p && Math.abs(+p.lat) <= 90 && Math.abs(+p.lng) <= 180 ? { lat: +p.lat, lng: +p.lng } : E('موقع غير صحيح');
-    const from = pt(b.from), dest = pt(b.to), ty = T[b.type] || E('نوع غير صحيح'), km = km_(from, dest);
+    const from = pt(b.from), dest = pt(b.to), ty = T[b.type] || E('نوع غير صحيح');
+    const routeKm = Number.isFinite(+b.routeKm) && +b.routeKm > 0 ? +(+b.routeKm).toFixed(1) : km_(from, dest);
+    const routeMin = Number.isFinite(+b.routeMin) && +b.routeMin > 0 ? Math.round(+b.routeMin) : Math.max(1, Math.round(routeKm * 2.5));
+    const km = routeKm;
     if (km < .3 || km > 500) E('المسافة غير مناسبة');
-    const s = Math.round((c.base + km * c.perKm) * ty.m / 5) * 5;
+    const s = calcTripEstimate(c, km, routeMin, ty.m);
     const bp = promosOf(me).sort((x, y) => y.pct - x.pct)[0];
     db.trips.push({
       id: id(), pid: me.id, pname: me.name, pphone: me.phone,
       to: String(b.to.name || 'الوجهة على الخريطة').slice(0, 80),
       fromName: String(b.from.name || 'موقع الراكب').slice(0, 80),
-      from, dest, km, type: ty.n,
+      from, dest, km, mins: routeMin, type: ty.n,
       fare: Math.min(Math.max(Math.round(+b.fare) || s, Math.ceil(s * .5)), Math.round(s * (1 + c.maxRaise / 100))),
       sug: s, pay: ['instapay', 'wallet'].includes(b.pay) ? b.pay : 'cash',
       promo: bp ? { id: bp.id, pct: bp.pct, type: bp.type } : null,
@@ -720,7 +734,8 @@ async function route(P, b, me) {
   if (P === 'history') {
     return db.trips.filter(x => x.did && (x.pid === me.id || x.did === me.id) && ['completed', 'cancelled'].includes(x.status)).slice(-50).reverse()
       .map(x => ({
-        id: x.id, to: x.to, km: x.km, price: x.price || x.fare, disc: x.disc || 0, net: x.net,
+        id: x.id, to: x.to, km: x.km, mins: x.mins || Math.max(1, Math.round((x.km || 1) * 2.5)),
+        price: x.price || x.fare, disc: x.disc || 0, net: x.net,
         lost: x.lost || null, msgs: x.lost ? x.msgs : undefined, dphone: x.dphone, pphone: x.pphone,
         comm: x.comm, status: x.status, type: x.type, dname: x.dname, pname: x.pname, created: x.created,
         cby: x.cby, walletTransferDone: x.walletTransferDone || 0, walletPaid: x.walletPaid || 0,
@@ -856,6 +871,23 @@ initDb().then(() => {
       let s = '';
       for await (const x of q) { s += x; if (s.length > 14e6) { r.writeHead(413); return r.end(); } }
       try { b = JSON.parse(s || '{}'); } catch {}
+    }
+    if (p === '/api/tts' && q.method === 'POST') {
+      try {
+        const text = String(b.text || '').trim().slice(0, 200);
+        const tl = b.lang === 'en' ? 'en' : 'ar';
+        if (!text) { r.writeHead(400); return r.end(); }
+        const ttsRes = await fetch(`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${encodeURIComponent(text)}`, {
+          headers: { 'User-Agent': 'Mozilla/5.0' }
+        });
+        if (!ttsRes.ok) { r.writeHead(502); return r.end(); }
+        const buf = Buffer.from(await ttsRes.arrayBuffer());
+        r.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': buf.length });
+        return r.end(buf);
+      } catch {
+        r.writeHead(500);
+        return r.end();
+      }
     }
     const uid = db.tokens[(q.headers.authorization || '').slice(7)];
     const me = uid === 'admin' ? { id: 'admin', role: 'admin', name: 'الإدارة' } : db.users.find(u => u.id === uid);
