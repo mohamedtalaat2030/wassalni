@@ -70,24 +70,18 @@ a.btn{display:block;text-align:center;text-decoration:none}a.btn.sm{display:inli
 <div id="v"></div>
 <script>
 const $=s=>document.querySelector(s),N=n=>Number(n).toLocaleString('ar-EG'),X=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const DEFAULT_BASE='';
-const resolveBase=()=>{
- const saved=(localStorage.wbase||'').trim().replace(/\/+$/,'');
- if(saved)return saved;
- if(DEFAULT_BASE)return DEFAULT_BASE.replace(/\/+$/,'');
+// السيرفر الخارجي المعتمد
+const EXTERNAL_SERVER_URL='https://wassalni-iqpu.onrender.com';
+const resolveServerBase=()=>{
+ const ext=(EXTERNAL_SERVER_URL||'').trim().replace(/\/+$/,'');
+ if(ext)return ext;
  if(location.protocol==='http:'||location.protocol==='https:')return '';
  return '';
 };
-const S={base:resolveBase(),tok:localStorage.wt||'',mode:'in',ti:0,fare:0,open:{list:[],total:0},dest:null,hist:null,tab:'home',sel:'dest',from:null,res:null,pay:'cash',near:[],cn:''};
+const S={base:resolveServerBase(),tok:localStorage.wt||'',mode:'in',ti:0,fare:0,open:{list:[],total:0},dest:null,hist:null,tab:'home',sel:'dest',from:null,res:null,pay:'cash',near:[],cn:''};
 const ST={open:'بندور على عروض',accepted:'السواق جاي لك',arrived:'السواق وصل',started:'الرحلة جارية',completed:'وصلت بالسلامة',cancelled:'اتلغت'};
 try{const q=new URLSearchParams(location.search);if(q.get('ref'))localStorage.wref=q.get('ref')}catch{}
-async function api(p,b){
- const url=(S.base||'')+'/api/'+p;
- const r=await fetch(url,{method:b?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.tok},body:b?JSON.stringify(b):undefined});
- const j=await r.json();
- if(!r.ok){const e=new Error(j.error||'خطأ');e.code=r.status;throw e}
- return j;
-}
+async function api(p,b){const r=await fetch((S.base||'')+'/api/'+p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.tok},body:b?JSON.stringify(b):undefined});const j=await r.json();if(!r.ok){const e=new Error(j.error||'خطأ');e.code=r.status;throw e}return j}
 const av=n=>`<div class="av">${X(String(n)[0])}</div>`,btn=(a,d,t,c='btn sm')=>`<button class="${c}" data-a="${a}" data-b='${JSON.stringify(d)}'>${t}</button>`;
 
 const FB={lat:30.0444,lng:31.2357},here=()=>S.loc||FB;
@@ -95,7 +89,7 @@ const brg=(a,b)=>{const r=x=>x*Math.PI/180,y=Math.sin(r(b.lng-a.lng))*Math.cos(r
 const km_=(a,b)=>{const r=x=>x*Math.PI/180,q=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return +(12742*Math.asin(Math.sqrt(q))*1.3).toFixed(1)};
 
 let geoWatchStarted=false,firstPermPrompted=false;
-function handleGeoFix(p){
+function onGeoPosition(p){
  const n={lat:p.coords.latitude,lng:p.coords.longitude},hd=p.coords.heading;
  if(hd!=null&&!isNaN(hd))S.hd=hd;
  else if(S.loc&&km_(S.loc,n)>.012)S.hd=brg(S.loc,n);
@@ -105,14 +99,14 @@ function handleGeoFix(p){
 function startGeoWatch(){
  if(!navigator.geolocation||geoWatchStarted)return;
  geoWatchStarted=true;
- navigator.geolocation.watchPosition(handleGeoFix,()=>{},{enableHighAccuracy:true,maximumAge:5000});
+ navigator.geolocation.watchPosition(onGeoPosition,()=>{},{enableHighAccuracy:true,maximumAge:5000});
 }
-function requestCurrentLocationOnce(){
+function requestLocationNow(){
  if(!navigator.geolocation)return;
- navigator.geolocation.getCurrentPosition(handleGeoFix,()=>{},{enableHighAccuracy:true,timeout:10000,maximumAge:0});
+ navigator.geolocation.getCurrentPosition(onGeoPosition,()=>{},{enableHighAccuracy:true,timeout:10000,maximumAge:0});
  startGeoWatch();
 }
-async function requestOffersNotificationsPermission(){
+async function requestOffersAndDiscountsNotificationPermission(){
  if(!('Notification' in window))return;
  if(Notification.permission==='default'){
   try{await Notification.requestPermission()}catch{}
@@ -120,12 +114,12 @@ async function requestOffersNotificationsPermission(){
 }
 async function requestFirstLaunchPermissions(force){
  if(firstPermPrompted&&!force)return;
- const alreadyAsked=localStorage.getItem('w_first_launch_perms')==='1';
- if(!alreadyAsked||force){
+ const seenFirst=localStorage.getItem('w_first_open_done')==='1';
+ if(!seenFirst||force){
   firstPermPrompted=true;
-  try{localStorage.setItem('w_first_launch_perms','1')}catch{}
-  requestCurrentLocationOnce();
-  await requestOffersNotificationsPermission();
+  try{localStorage.setItem('w_first_open_done','1')}catch{}
+  requestLocationNow();
+  await requestOffersAndDiscountsNotificationPermission();
  }else{
   startGeoWatch();
  }
@@ -156,7 +150,7 @@ function login(){
  const r=S.mode==='up';
  const botUser=(S.cfg&&S.cfg.tgBotUsername)||'wassalni2030_bot';
  const botLink='https://t.me/'+botUser;
- return `<div class="center" style="padding:28px 0 14px"><img class="brand-logo" src="icon-512.png" alt="شعار وصلني"><h1 style="color:var(--pri)">وصلني</h1><div class="mut">Wassalni</div></div>
+ return `<div class="center" style="padding:28px 0 14px"><img class="brand-logo" src="icon-512.png" alt="أيقونة وصلني"><h1 style="color:var(--pri)">وصلني</h1><div class="mut">Wassalni</div></div>
  <div class="tabs"><button data-a="mode" data-b='{"m":"in"}' aria-pressed="${!r}">دخول</button><button data-a="mode" data-b='{"m":"up"}' aria-pressed="${r}">حساب جديد</button></div>
  ${S.resetMode&&!r?`<div class="card"><b>استعادة كلمة السر عبر بوت التليجرام</b><div class="mut" style="margin:6px 0">1) افتح البوت <a href="${X(botLink)}" target="_blank" rel="noopener" style="color:var(--pri);font-weight:700">@${X(botUser)}</a> وأرسل رقم موبايلك لربط الحساب.<br>2) اكتب رقم موبايلك هنا واضغط "إرسال كود عبر التليجرام".</div><input id="rp_phone" inputmode="numeric" placeholder="رقم الموبايل" value="${X(S.rpPhone||'')}"><button class="btn sm" data-a="resetrequest">إرسال كود عبر التليجرام</button>${S.rpMsg?`<div class="warn" style="margin:8px 0">${X(S.rpMsg)} <a href="${X(botLink)}" target="_blank" rel="noopener" style="color:var(--pri);font-weight:700">فتح البوت</a></div>`:''}<div style="margin-top:8px"></div><input id="rp_code" inputmode="numeric" placeholder="كود الاستعادة من التليجرام"><input id="rp_pin" type="password" inputmode="numeric" placeholder="كلمة السر الجديدة (4 إلى 6 أرقام)"><button class="btn" data-a="resetconfirm">تغيير كلمة السر</button><button class="btn ghost" data-a="resetback">رجوع للدخول</button></div>`:
  `${r?`<input id="f_name" placeholder="الاسم"><div class="tabs"><button data-a="role" data-b='{"r":"passenger"}' aria-pressed="${S.role!=='driver'}">راكب</button><button data-a="role" data-b='{"r":"driver"}' aria-pressed="${S.role==='driver'}">سواق</button></div>
@@ -325,7 +319,7 @@ async function search(q){const c=ctr(),key=S.cfg&&S.cfg.googleKey;S.gerr='';if(k
  if(G){const errs=[];
   try{const r=await google.maps.places.Place.searchByText({textQuery:q,fields:['displayName','location','formattedAddress'],language:'ar',region:'eg',locationBias:{center:c,radius:50000},maxResultCount:6});if(r.places.length)return r.places.map(p=>({lat:p.location.lat(),lng:p.location.lng(),name:p.displayName+(p.formattedAddress?'، '+p.formattedAddress:'')}))}catch(e){errs.push('Places (New): '+((e&&e.message)||e))}
   try{const r=await new Promise((o,n)=>new google.maps.places.PlacesService(document.createElement('div')).textSearch({query:q,location:c,radius:50000,language:'ar',region:'eg'},(rs,st)=>st==='OK'?o(rs):st==='ZERO_RESULTS'?o([]):n(new Error(st))));if(r.length)return r.slice(0,6).map(p=>({lat:p.geometry.location.lat(),lng:p.geometry.location.lng(),name:p.name+(p.formatted_address?'، '+p.formatted_address:'')}))}catch(e){errs.push('Places (القديمة): '+((e&&e.message)||e))}
-  try{const r=await new google.maps.Geocoder().geocode({address:q,region:'eg',language:'ar'});if(r.results.length)return r.results.slice(0,6).map(p=>({lat:p.geometry.location.lat(),lng:p.geometry.location.lng(),name:short(p.formatted_address)}))}catch(e){errs.push('Geocoding: '+((e&&e.message)||e))}
+  try{const r=await new Promise((o,n)=>new google.maps.Geocoder().geocode({address:q,region:'eg',language:'ar'},(rs,st)=>st==='OK'?o(rs):st==='ZERO_RESULTS'?o([]):n(new Error(st))));if(r.results.length)return r.results.slice(0,6).map(p=>({lat:p.geometry.location.lat(),lng:p.geometry.location.lng(),name:short(p.formatted_address)}))}catch(e){errs.push('Geocoding: '+((e&&e.message)||e))}
   if(errs.length===3)S.gerr=errs.join(' | ')}
  else if(key)S.gerr='تعذر تحميل خرائط Google'+(S.gload?' ('+S.gload+')':'')+(S.gauth?' - المفتاح مرفوض':'');
  const j=await(await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=ar&countrycodes=eg&q='+encodeURIComponent(q))).json();
@@ -405,7 +399,7 @@ async function gTest(k){if(!k)return'مفيش مفتاح مكتوب.';const out=
  if(ok){
   try{const r=await google.maps.places.Place.searchByText({textQuery:'مطعم القاهرة',fields:['displayName'],maxResultCount:1});out.push('✅ Places API (New): '+N(r.places.length)+' نتيجة')}catch(e){out.push('❌ Places API (New): '+((e&&e.message)||e))}
   try{const r=await new Promise((o,n)=>new google.maps.places.PlacesService(document.createElement('div')).textSearch({query:'مطعم القاهرة'},(rs,st)=>st==='OK'||st==='ZERO_RESULTS'?o((rs||[]).length):n(new Error(st))));out.push('✅ Places API (القديمة): '+N(r)+' نتيجة')}catch(e){out.push('❌ Places API (القديمة): '+((e&&e.message)||e))}
-  try{const r=await new google.maps.Geocoder().geocode({address:'Cairo'});out.push('✅ Geocoding API: '+N(r.results.length)+' نتيجة')}catch(e){out.push('❌ Geocoding API: '+((e&&e.message)||e))}}
+  try{const r=await new Promise((o,n)=>new google.maps.Geocoder().geocode({address:'Cairo'},(rs,st)=>st==='OK'?o(rs):st==='ZERO_RESULTS'?o([]):n(new Error(st))));out.push('✅ Geocoding API: '+N(r.length)+' نتيجة')}catch(e){out.push('❌ Geocoding API: '+((e&&e.message)||e))}}
  await new Promise(r=>setTimeout(r,800));return out.join('\n')+(S.gauth?'\n⚠️ جوجل رفض المفتاح: راجع الفوترة وقيود HTTP referrers.':'')+'\n(الاختبار من: '+location.origin+')'}
 
 S.voice=localStorage.wvoice!=='0';
@@ -458,10 +452,10 @@ document.onclick=async e=>{try{AC=AC||new(window.AudioContext||window.webkitAudi
   if(a==='resetrequest'){const phone=v('rp_phone');if(!phone)throw new Error('اكتب رقم الموبايل');const r=await api('password/request',{phone});S.rpPhone=phone;S.rpMsg=r.message||'';alert(r.message);return draw(1)}
   if(a==='resetconfirm'){const phone=v('rp_phone'),code=v('rp_code'),pin=v('rp_pin');if(!phone||!code||!pin)throw new Error('اكتب رقم الموبايل والكود وكلمة السر الجديدة');await api('password/confirm',{phone,code,pin});alert('تم تغيير كلمة السر. سجل دخولك بكلمة السر الجديدة.');S.resetMode=0;S.rpMsg='';S.rpPhone='';return draw(1)}
   if(a==='toggleoffer'){await api('admin/cfg',{[d.k]:!!d.v});return poll()}
-  if(a==='auth'){const r=await api(S.mode==='in'?'login':'register',{phone:v('f_phone'),pin:v('f_pin'),name:v('f_name'),role:S.role,car:v('f_car'),plate:v('f_plate'),wallet:v('f_wallet'),ref:v('f_ref')});S.tok=r.token;localStorage.wt=r.token;if(S.mode==='up')localStorage.removeItem('wref');requestOffersNotificationsPermission();requestCurrentLocationOnce();return poll()}
+  if(a==='auth'){const r=await api(S.mode==='in'?'login':'register',{phone:v('f_phone'),pin:v('f_pin'),name:v('f_name'),role:S.role,car:v('f_car'),plate:v('f_plate'),wallet:v('f_wallet'),ref:v('f_ref')});S.tok=r.token;localStorage.wt=r.token;if(S.mode==='up')localStorage.removeItem('wref');requestOffersAndDiscountsNotificationPermission();requestLocationNow();return poll()}
   if(a==='tab'){S.tab=d.t;S.hist=null;S.mk='';return poll()}
   if(a==='sel'){S.sel=d.s;S.res=null;S.cn='';S.ck='';draw(1);return upMap()}
-  if(a==='mygps'){S.from=null;S.ck='';S.rk='';requestCurrentLocationOnce();draw(1);return upMap()}
+  if(a==='mygps'){S.from=null;S.ck='';S.rk='';requestLocationNow();draw(1);return upMap()}
   if(a==='pick'){return setPoint(S.res[d.i])}
   if(a==='nosup')return alert('رقم الدعم الفني لسه ما اتضبطش من الإدارة');
   if(a==='cancel')S.sc=1;
