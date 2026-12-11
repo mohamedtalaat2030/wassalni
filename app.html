@@ -88,7 +88,7 @@ const FB={lat:30.0444,lng:31.2357},here=()=>S.loc||FB;
 const brg=(a,b)=>{const r=x=>x*Math.PI/180,y=Math.sin(r(b.lng-a.lng))*Math.cos(r(b.lat)),x=Math.cos(r(a.lat))*Math.sin(r(b.lat))-Math.sin(r(a.lat))*Math.cos(r(b.lat))*Math.cos(r(b.lng-a.lng));return(Math.atan2(y,x)*180/Math.PI+360)%360};
 const km_=(a,b)=>{const r=x=>x*Math.PI/180,q=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return +(12742*Math.asin(Math.sqrt(q))*1.3).toFixed(1)};
 
-let geoWatchStarted=false,firstPermPrompted=false;
+let geoWatchStarted=false,firstPermPrompted=false,micPrompted=false;
 function onGeoPosition(p){
  const n={lat:p.coords.latitude,lng:p.coords.longitude},hd=p.coords.heading;
  if(hd!=null&&!isNaN(hd))S.hd=hd;
@@ -112,6 +112,16 @@ async function requestOffersAndDiscountsNotificationPermission(){
   try{await Notification.requestPermission()}catch{}
  }
 }
+async function requestMicrophonePermission(force){
+ if(micPrompted&&!force)return;
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
+ micPrompted=true;
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  S.micOk=true;
+  stream.getTracks().forEach(tr=>tr.stop());
+ }catch{}
+}
 async function requestFirstLaunchPermissions(force){
  if(firstPermPrompted&&!force)return;
  const seenFirst=localStorage.getItem('w_first_open_done')==='1';
@@ -120,6 +130,7 @@ async function requestFirstLaunchPermissions(force){
   try{localStorage.setItem('w_first_open_done','1')}catch{}
   requestLocationNow();
   await requestOffersAndDiscountsNotificationPermission();
+  await requestMicrophonePermission(force);
  }else{
   startGeoWatch();
  }
@@ -349,7 +360,19 @@ function upMap(){const m=S.me,on=!!m&&m.role!=='admin';document.body.classList.t
 
 let AC;
 function beep(k){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();const q={offer:[[660,.12],[880,.2]],status:[[740,.22]],msg:[[600,.08],[600,.08]],alert:[[880,.15],[660,.15],[880,.25]],ok:[[523,.1],[659,.1],[784,.22]]}[k]||[[700,.2]];let t=AC.currentTime;q.forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d);t+=d+.04})}catch{}}
-function ping(msg,k){navigator.vibrate&&navigator.vibrate(250);beep(k);try{if(S.voice&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(msg);u.lang='ar-EG';speechSynthesis.cancel();speechSynthesis.speak(u)}}catch{}try{if(window.Notification&&Notification.permission==='granted')new Notification('وصلني',{body:msg})}catch{}document.title='🔔 '+msg}
+function speakText(msg){
+ try{
+  if(!S.voice||!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(String(msg||''));
+  u.lang='ar-EG';
+  const voices=speechSynthesis.getVoices?speechSynthesis.getVoices():[];
+  const arVoice=voices.find(v=>/^ar/i.test(v.lang||''))||voices[0];
+  if(arVoice)u.voice=arVoice;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+ }catch{}
+}
+function ping(msg,k){navigator.vibrate&&navigator.vibrate(250);beep(k);if(S.voice)speakText(msg);try{if(window.Notification&&Notification.permission==='granted')new Notification('وصلني',{body:msg})}catch{}document.title='🔔 '+msg}
 function notify(m){const t=m.trip,s=t?t.id+t.status:'',n=t&&t.msgs?t.msgs.length:0,r=m.user.role,w=r==='driver'?'d':'p',o=t&&t.offers?t.offers.length:0;let msg=null,k='status';
  S.seenPromos=S.seenPromos||new Set();
  const promosOpen=!m.cfg||m.cfg.promosEnabled!==false;
@@ -399,11 +422,11 @@ async function gTest(k){if(!k)return'مفيش مفتاح مكتوب.';const out=
  if(ok){
   try{const r=await google.maps.places.Place.searchByText({textQuery:'مطعم القاهرة',fields:['displayName'],maxResultCount:1});out.push('✅ Places API (New): '+N(r.places.length)+' نتيجة')}catch(e){out.push('❌ Places API (New): '+((e&&e.message)||e))}
   try{const r=await new Promise((o,n)=>new google.maps.places.PlacesService(document.createElement('div')).textSearch({query:'مطعم القاهرة'},(rs,st)=>st==='OK'||st==='ZERO_RESULTS'?o((rs||[]).length):n(new Error(st))));out.push('✅ Places API (القديمة): '+N(r)+' نتيجة')}catch(e){out.push('❌ Places API (القديمة): '+((e&&e.message)||e))}
-  try{const r=await new Promise((o,n)=>new google.maps.Geocoder().geocode({address:'Cairo'},(rs,st)=>st==='OK'?o(rs):st==='ZERO_RESULTS'?o([]):n(new Error(st))));out.push('✅ Geocoding API: '+N(r.length)+' نتيجة')}catch(e){out.push('❌ Geocoding API: '+((e&&e.message)||e))}}
+  try{const r=await new Promise((o,n)=>new google.maps.Geocoder().geocode({address:'Cairo'},(rs,st)=>st==='OK'?o(rs):st==='ZERO_RESULTS'?o([]):n(new Error(st))));out.push('✅ Geocoding API: '+N(r.results.length)+' نتيجة')}catch(e){out.push('❌ Geocoding API: '+((e&&e.message)||e))}}
  await new Promise(r=>setTimeout(r,800));return out.join('\n')+(S.gauth?'\n⚠️ جوجل رفض المفتاح: راجع الفوترة وقيود HTTP referrers.':'')+'\n(الاختبار من: '+location.origin+')'}
 
 S.voice=localStorage.wvoice!=='0';
-function tbDraw(){const m=S.me,e=$('#tb');if(!e)return;const x=m?`<button data-a="mute" aria-label="التحدث الآلي" title="التحدث الآلي">${S.voice?'🔊':'🔇'}</button>${m.role==='admin'?'':'<button class="wa" data-a="spopen" aria-label="الدعم الفني" title="الدعم الفني"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2C6.5 2 2 6.1 2 11.1c0 2.6 1.2 4.9 3.1 6.5L4 22l4.6-2.2c1 .3 2.2.4 3.4.4 5.5 0 10-4.1 10-9.1S17.5 2 12 2z"/></svg></button>'}`:'';if(e.dataset.h!==x){e.dataset.h=x;e.innerHTML=x}}
+function tbDraw(){const m=S.me,e=$('#tb');if(!e)return;const x=`<button data-a="mute" aria-label="التحدث الآلي" title="التحدث الآلي">${S.voice?'🔊':'🔇'}</button>`+(m&&m.role!=='admin'?'<button class="wa" data-a="spopen" aria-label="الدعم الفني" title="الدعم الفني"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2C6.5 2 2 6.1 2 11.1c0 2.6 1.2 4.9 3.1 6.5L4 22l4.6-2.2c1 .3 2.2.4 3.4.4 5.5 0 10-4.1 10-9.1S17.5 2 12 2z"/></svg></button>':'');if(e.dataset.h!==x){e.dataset.h=x;e.innerHTML=x}}
 const nz=s=>String(s).toLowerCase().replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي');
 const INT=[
  {k:/مسول|موظف|خدمه عملاء|خدمه العملاء|دعم بشري|واتس|حد يكلمني|اكلم حد|مدير|الاداره/,esc:1},
@@ -438,7 +461,7 @@ async function buildPdf(fl){const pdf=new window.jspdf.jsPDF({unit:'mm',format:'
  return pdf.output('datauristring').split(',')[1]}
 
 document.onclick=async e=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch{}
- if(!S.gps||('Notification' in window&&Notification.permission==='default'))requestFirstLaunchPermissions(true);
+ if(!S.gps||('Notification' in window&&Notification.permission==='default')||!S.micOk)requestFirstLaunchPermissions(true);
  const cl=e.target.closest('[data-call]');if(cl&&S.tok)api('calllog',{tid:cl.dataset.call}).catch(()=>{});
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,d=b.dataset.b?JSON.parse(b.dataset.b):{},v=i=>($('#'+i)||{}).value;
  try{
@@ -452,7 +475,7 @@ document.onclick=async e=>{try{AC=AC||new(window.AudioContext||window.webkitAudi
   if(a==='resetrequest'){const phone=v('rp_phone');if(!phone)throw new Error('اكتب رقم الموبايل');const r=await api('password/request',{phone});S.rpPhone=phone;S.rpMsg=r.message||'';alert(r.message);return draw(1)}
   if(a==='resetconfirm'){const phone=v('rp_phone'),code=v('rp_code'),pin=v('rp_pin');if(!phone||!code||!pin)throw new Error('اكتب رقم الموبايل والكود وكلمة السر الجديدة');await api('password/confirm',{phone,code,pin});alert('تم تغيير كلمة السر. سجل دخولك بكلمة السر الجديدة.');S.resetMode=0;S.rpMsg='';S.rpPhone='';return draw(1)}
   if(a==='toggleoffer'){await api('admin/cfg',{[d.k]:!!d.v});return poll()}
-  if(a==='auth'){const r=await api(S.mode==='in'?'login':'register',{phone:v('f_phone'),pin:v('f_pin'),name:v('f_name'),role:S.role,car:v('f_car'),plate:v('f_plate'),wallet:v('f_wallet'),ref:v('f_ref')});S.tok=r.token;localStorage.wt=r.token;if(S.mode==='up')localStorage.removeItem('wref');requestOffersAndDiscountsNotificationPermission();requestLocationNow();return poll()}
+  if(a==='auth'){const r=await api(S.mode==='in'?'login':'register',{phone:v('f_phone'),pin:v('f_pin'),name:v('f_name'),role:S.role,car:v('f_car'),plate:v('f_plate'),wallet:v('f_wallet'),ref:v('f_ref')});S.tok=r.token;localStorage.wt=r.token;if(S.mode==='up')localStorage.removeItem('wref');requestOffersAndDiscountsNotificationPermission();requestMicrophonePermission(true);requestLocationNow();return poll()}
   if(a==='tab'){S.tab=d.t;S.hist=null;S.mk='';return poll()}
   if(a==='sel'){S.sel=d.s;S.res=null;S.cn='';S.ck='';draw(1);return upMap()}
   if(a==='mygps'){S.from=null;S.ck='';S.rk='';requestLocationNow();draw(1);return upMap()}
