@@ -119,7 +119,46 @@ const ACT = ['open', 'accepted', 'arrived', 'started'];
 const FV = { tri: { n: 'تروسيكل', kg: 500, i: '🛺' }, van: { n: 'ميني فان', kg: 700, i: '🚐' }, qtr: { n: 'ربع نقل', kg: 1300, i: '🛻' }, jmb: { n: 'جامبو (شاحنة كبيرة)', kg: 5000, i: '🚛' } };
 const SVCN = { ride: 'مشوار', delivery: 'توصيل طرد', travel: 'سفر', freight: 'شحن ثقيل', fixed: 'رحلة ثابتة' };
 const PKS = { s: 'صغير', m: 'متوسط', l: 'كبير' };
-const LEAD = 30 * 60000; // الرحلة المجدولة تتحول لطلب فوري قبل موعدها بنصف ساعة
+const LEAD = 30 * 60000;
+// ===== تصنيف السواقين حسب المركبة وأنواع الرحلات اللي يستقبلها =====
+const VEH = { car: { n: 'سيارة ملاكي', i: '🚗' }, scooter: { n: 'سكوتر / موتوسيكل', i: '🛵' }, tri: { n: 'تروسيكل', i: '🛺' }, van: { n: 'ميني فان', i: '🚐' }, qtr: { n: 'ربع نقل', i: '🛻' }, jmb: { n: 'جامبو (شاحنة كبيرة)', i: '🚛' } };
+const SVC_OF = v => v === 'car' ? ['ride', 'travel', 'fixed'] : v === 'scooter' ? ['ride', 'delivery'] : ['freight'];
+const dVeh = u => VEH[u && u.veh] ? u.veh : 'car';
+const tripTi = t => Number.isInteger(t.ti) ? t.ti : (t.type === 'سكوتر' ? 2 : t.type === 'مريح' ? 1 : 0);
+function canTake(u, t) {
+  const v = dVeh(u), svc = t.svc || 'ride';
+  if (!SVC_OF(v).includes(svc)) return false;
+  if (Array.isArray(u.svcs) && !u.svcs.includes(svc)) return false;
+  if (svc === 'freight') return !!t.frt && t.frt.veh === v;
+  if (svc === 'delivery') return v === 'scooter';
+  const ti = tripTi(t);
+  if (v === 'scooter') return ti === 2;
+  if (ti === 2) return false;
+  if (ti === 1) return u.comfort !== false;
+  return true;
+}
+// ===== التحدث الآلي للأندرويد: صوت جاهز من السيرفر (الـ WebView مفيهوش محرك نطق) =====
+const ttsCache = new Map();
+async function ttsAudio(text, lang) {
+  text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (!text) return null;
+  const tl = lang === 'en' ? 'en' : 'ar', key = tl + '|' + text;
+  if (ttsCache.has(key)) return ttsCache.get(key);
+  const parts = [];
+  let cur = '';
+  for (const w of text.split(' ')) { if ((cur + ' ' + w).trim().length > 180) { if (cur) parts.push(cur); cur = w.slice(0, 180); } else cur = (cur + ' ' + w).trim(); }
+  if (cur) parts.push(cur);
+  const bufs = [];
+  for (let i = 0; i < parts.length; i++) {
+    const u = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + tl + '&total=' + parts.length + '&idx=' + i + '&textlen=' + parts[i].length + '&q=' + encodeURIComponent(parts[i]);
+    const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36', Referer: 'https://translate.google.com/' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('TTS ' + r.status);
+    bufs.push(Buffer.from(await r.arrayBuffer()));
+  }
+  const out = Buffer.concat(bufs);
+  ttsCache.set(key, out); if (ttsCache.size > 200) ttsCache.delete(ttsCache.keys().next().value);
+  return out;
+} // الرحلة المجدولة تتحول لطلب فوري قبل موعدها بنصف ساعة
 const r5 = x => Math.max(5, Math.round(x / 5) * 5);
 function quote(c, svc, km, min, o = {}) {
   const ty = T[o.ti] || T[0];
@@ -214,7 +253,9 @@ const pub = u => ({
   wallet: u.wallet, docs: !!u.docs, docsOk: !!u.docsOk, docsRej: !!u.docsRej,
   approved: u.approved, blocked: u.blocked, online: u.online,
   balance: Number(u.balance) || 0, walletBalance: Number(u.walletBalance) || 0,
-  rating: u.rc ? +(u.rs / u.rc).toFixed(1) : 5
+  rating: u.rc ? +(u.rs / u.rc).toFixed(1) : 5,
+  veh: u.role === 'driver' ? dVeh(u) : undefined, comfort: u.role === 'driver' ? u.comfort !== false : undefined,
+  svcs: u.role === 'driver' ? (Array.isArray(u.svcs) ? u.svcs : SVC_OF(dVeh(u))) : undefined
 });
 
 const cfgPub = () => {
@@ -234,7 +275,7 @@ const cfgPub = () => {
     places: c.places, types: T,
     delMul: c.delMul, travelKm: c.travelKm, travelBase: c.travelBase, travelMin: c.travelMin, travelRound: c.travelRound, fixedRound: c.fixedRound,
     triBase: c.triBase, triKm: c.triKm, vanBase: c.vanBase, vanKm: c.vanKm, qtrBase: c.qtrBase, qtrKm: c.qtrKm, jmbBase: c.jmbBase, jmbKm: c.jmbKm, workerFee: c.workerFee,
-    fv: FV, turnUrl: c.turnUrl || '', turnUser: c.turnUser || '', turnPass: c.turnPass || ''
+    fv: FV, veh: VEH, svcOf: { car: SVC_OF('car'), scooter: SVC_OF('scooter'), tri: SVC_OF('tri'), van: SVC_OF('van'), qtr: SVC_OF('qtr'), jmb: SVC_OF('jmb') }, turnUrl: c.turnUrl || '', turnUser: c.turnUser || '', turnPass: c.turnPass || ''
   };
 };
 
@@ -454,7 +495,7 @@ function genSubs(now) {
           to: back ? sb.fromName : sb.to, fromName: back ? sb.to : sb.fromName,
           from: back ? sb.dest : sb.from, dest: back ? sb.from : sb.dest,
           km: sb.km, routeMinutes: sb.minutes, type: '📅 رحلة ثابتة · ' + (T[sb.ti] || T[0]).n + ' · ' + (back ? 'عودة' : 'ذهاب'),
-          svc: 'fixed', sub: sb.id, leg, at, fare: sb.fare, sug: sb.sug, pay: sb.pay, promo: null,
+          svc: 'fixed', ti: sb.ti, sub: sb.id, leg, at, fare: sb.fare, sug: sb.sug, pay: sb.pay, promo: null,
           status: 'scheduled', offers: [], msgs: [], created: now
         });
         ch = true;
@@ -520,6 +561,7 @@ async function route(P, b, me) {
     const priorAccount = db.users.find(x => x.phone === b.phone && x.archived);
     const d = b.role === 'driver';
     if (d && (!b.car || !b.plate)) E('اكتب العربية ورقم اللوحة');
+    if (d && !VEH[b.veh]) E('اختار نوع مركبتك');
     const u = {
       id: id(), name: String(b.name).slice(0, 40), phone: b.phone, ph: hash(b.pin, b.phone),
       role: d ? 'driver' : 'passenger', created: Date.now(),
@@ -527,13 +569,14 @@ async function route(P, b, me) {
       wallet: String(b.wallet || '').slice(0, 60), approved: !d, blocked: false, online: false,
       balance: 0, walletBalance: 0, rs: 0, rc: 0
     };
+    if (d) { u.veh = b.veh; u.svcs = SVC_OF(b.veh); }
     u.welcomeBlocked = !!priorAccount;
     u.regPaid = !!priorAccount;
     u.code = genCode(u.role);
     const rf = !priorAccount && b.ref && db.users.find(x => !x.archived && x.code === String(b.ref).trim().toUpperCase() && x.role === u.role);
     if (rf) u.refBy = rf.id;
     db.users.push(u);
-    if (d) note('driver', 'سواق جديد محتاج اعتماد: ' + u.name + ' - ' + u.phone + ' - ' + u.car + ' ' + u.plate);
+    if (d) note('driver', 'سواق جديد محتاج اعتماد: ' + u.name + ' - ' + u.phone + ' - ' + VEH[u.veh].n + ' - ' + u.car + ' ' + u.plate);
     if (!priorAccount && !d && isOpen('welcome') && c.welcomePct > 0 && c.welcomeTrips > 0) {
       push(u, '🎁 هدية التسجيل: كود ' + c.welcomeCode + ' خصم ' + c.welcomePct + '٪ على أول ' + c.welcomeTrips + ' رحلات. بيتطبق تلقائيًا على طلباتك');
     }
@@ -754,6 +797,8 @@ async function route(P, b, me) {
         u.approved = b.approved;
       }
       if (typeof b.blocked === 'boolean') { u.blocked = b.blocked; if (b.blocked) u.online = false; }
+      if (u.role === 'driver' && VEH[b.veh] && b.veh !== dVeh(u)) { u.veh = b.veh; u.svcs = SVC_OF(b.veh); push(u, '🚘 الإدارة غيّرت نوع مركبتك إلى ' + VEH[b.veh].n); }
+      if (u.role === 'driver' && typeof b.comfort === 'boolean') u.comfort = b.comfort;
       if (b.topup) {
         const amt = Math.round(Number(b.topup) * 100) / 100;
         if (!(amt > 0 && amt <= 100000)) E('المبلغ غير صحيح');
@@ -864,7 +909,7 @@ async function route(P, b, me) {
       id: id(), pid: me.id, pname: me.name, pphone: me.phone,
       to: String(b.to.name || 'الوجهة على الخريطة').slice(0, 80),
       fromName: String(b.from.name || 'موقع الراكب').slice(0, 80),
-      from, dest, km: billableKm, routeMinutes: estimateMinutes, type: tyName, svc, at: at || 0, ...extra,
+      from, dest, km: billableKm, routeMinutes: estimateMinutes, type: tyName, svc, ti, at: at || 0, ...extra,
       fare: Math.min(Math.max(Math.round(+b.fare) || s, Math.ceil(s * .5)), Math.round(s * (1 + c.maxRaise / 100))),
       sug: s, pay: ['instapay', 'wallet'].includes(b.pay) ? b.pay : 'cash',
       promo: bp ? { id: bp.id, pct: bp.pct, type: bp.type } : null,
@@ -913,7 +958,7 @@ async function route(P, b, me) {
 
   if (P === 'open') {
     if (me.role !== 'driver' || !me.approved || me.blocked || !me.online || me.balance < c.minBalance || active(me)) return { list: [], total: 0 };
-    const op = db.trips.filter(t => t.status === 'open' || t.status === 'scheduled'), R = c.radius || 20, near = op.filter(t => !me.lat || km_(me, t.from) <= R);
+    const op = db.trips.filter(t => t.status === 'open' || t.status === 'scheduled'), R = c.radius || 20, near = op.filter(t => (!me.lat || km_(me, t.from) <= R) && canTake(me, t));
     return { list: near.map(t => ({ ...t, msgs: undefined, calls: undefined, pkg: t.pkg ? { ...t.pkg, phone: '' } : undefined, away: me.lat ? km_(me, t.from) : null, mine: ((t.offers || []).find(o => o.did === me.id) || {}).price || 0 })), total: op.length };
   }
 
@@ -927,6 +972,7 @@ async function route(P, b, me) {
     if (me.role !== 'driver' || !me.approved || me.blocked || !me.online || me.balance < c.minBalance) E('مش مسموح لك بتقديم عروض', 403);
     const t = db.trips.find(x => x.id === b.tid && ['open', 'scheduled'].includes(x.status)) || E('الطلب مش متاح');
     if (t.status === 'open' && active(me)) E('عندك رحلة شغالة');
+    if (!canTake(me, t)) E('نوع الرحلة دي مش مناسب لمركبتك أو مقفول من إعداداتك');
     if (t.pay === 'instapay' && !me.wallet) E('الراكب اختار إنستا باي، سجّل رقم المحفظة في بياناتك الأول');
     t.offers = t.offers || [];
     const g0 = t.sug || t.fare, cap = Math.round(g0 * (1 + c.maxRaise / 100)), pr0 = Math.round(+b.price) || 0;
@@ -945,7 +991,8 @@ async function route(P, b, me) {
 
   if (P === 'nearby') {
     const o = { lat: +b.lat, lng: +b.lng }; if (!o.lat || !o.lng) return [];
-    return db.users.filter(u => !u.archived && u.role === 'driver' && u.online && u.approved && !u.blocked && u.lat && Date.now() - (u.lt || 0) < 60000 && !active(u) && km_(u, o) <= (c.radius || 20))
+    const want = b.svc ? { svc: String(b.svc), ti: Number.isInteger(+b.ti) ? +b.ti : 0, frt: { veh: String(b.veh || '') } } : null;
+    return db.users.filter(u => !u.archived && u.role === 'driver' && u.online && u.approved && !u.blocked && u.lat && Date.now() - (u.lt || 0) < 60000 && !active(u) && km_(u, o) <= (c.radius || 20) && (!want || want.svc === 'fixed' || canTake(u, want)))
       .slice(0, 15).map(u => ({ lat: u.lat, lng: u.lng, hd: u.hd || 0, d: km_(u, o) }));
   }
 
@@ -962,6 +1009,13 @@ async function route(P, b, me) {
     db.pays.push(p);
     note('debt', 'سداد مديونية: ' + me.name + ' - ' + me.phone + ' - ' + me.car + ' ' + me.plate + ' - ' + amt + ' ج.م - مرجع: ' + (p.ref || '-'));
     await save(); return {};
+  }
+
+  if (P === 'svcpref') {
+    if (me.role !== 'driver') E('للسواقين فقط', 403);
+    const ok = SVC_OF(dVeh(me)), list = (Array.isArray(b.svcs) ? b.svcs : []).filter(x => ok.includes(x));
+    if (!list.length) E('لازم تفضّل نوع رحلة واحد على الأقل مفتوح');
+    me.svcs = [...new Set(list)]; await save(); return {};
   }
 
   if (P === 'profile') { if (me.role !== 'driver') E('للسواقين فقط', 403); me.wallet = String(b.wallet || '').slice(0, 60); await save(); return {}; }
@@ -1067,6 +1121,7 @@ async function route(P, b, me) {
     if (!t || !['open', 'scheduled'].includes(t.status)) E('الطلب اتاخد أو اتلغى');
     if (t.status === 'open' && active(me)) E('عندك رحلة شغالة');
     if (t.status === 'scheduled' && overlap(me, t)) E('عندك حجز تاني في نفس الميعاد تقريبًا');
+    if (!canTake(me, t)) E('نوع الرحلة دي مش مناسب لمركبتك أو مقفول من إعداداتك');
     if (t.pay === 'instapay' && !me.wallet) E('الراكب اختار إنستا باي، سجّل رقم المحفظة في بياناتك الأول');
     if (t.pay === 'wallet') {
       const pu = user(t.pid), gross = t.fare || t.sug;
@@ -1187,6 +1242,15 @@ initDb().then(() => {
       if (!me || me.role !== 'admin' || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
       r.writeHead(200, { 'Content-Type': 'application/pdf' });
       return r.end(fs.readFileSync(f));
+    }
+    if (p === '/api/tts') {
+      if (!me) { r.writeHead(401); return r.end(); }
+      try {
+        const a = await ttsAudio(b.text, b.lang);
+        if (!a || a.length < 200) { r.writeHead(204); return r.end(); }
+        r.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=86400' });
+        return r.end(a);
+      } catch (e) { console.warn('TTS failed:', e.message); r.writeHead(502, { 'Content-Type': 'application/json' }); return r.end('{"error":"tts"}'); }
     }
     if (p.startsWith('/api/blob/')) {
       const bid = p.split('/').pop().replace(/[^a-f0-9]/g, '');
