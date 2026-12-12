@@ -332,17 +332,21 @@ async function rname(p){try{if(G){const r=await new google.maps.Geocoder().geoco
  const j=await(await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=ar&lat=${p.lat}&lon=${p.lng}`)).json();return short(j.display_name)}catch{return ''}}
 function pend(){clearTimeout(ptm);ptm=setTimeout(async()=>{const point=ctr();S.cn='جاري تحديد العنوان...';draw(1);const name=await rname(point)||'موقع على الخريطة';S.cn=name;S[S.sel]={lat:point.lat,lng:point.lng,name};S.fare=0;S.res=null;S.routeKm=null;S.routeMinutes=null;if(S.sel==='from')S.sel='dest';S.ck='';draw(1);upMap()},450)}
 function setPoint(p){const was=S.sel;S[was]=p;S.res=null;S.cn='';S.fare=0;S.routeKm=null;S.routeMinutes=null;if(was==='from'){S.sel='dest';S.qFrom=''}else S.qDest='';S.ck='';draw(1);upMap()}
-async function search(q){const c=ctr(),key=S.cfg&&S.cfg.googleKey,tt=(S.cfg&&S.cfg.tomtomKey)||'';S.gerr='';
- if(tt){try{const u='https://api.tomtom.com/search/2/search/'+encodeURIComponent(q)+'.json?key='+encodeURIComponent(tt)+'&limit=7&lat='+c.lat+'&lon='+c.lng+'&countrySet=EG&language=ar,en';const r=await fetch(u,{signal:AbortSignal.timeout(9000)});if(!r.ok)throw new Error('TomTom HTTP '+r.status);const j=await r.json();const a=(j.results||[]).map(x=>({lat:+x.position.lat,lng:+x.position.lon,name:[x.poi&&x.poi.name,x.address&&x.address.freeformAddress].filter(Boolean).join('، ')}));if(a.length)return a}catch(e){S.tomtomErr=String(e.message||e)}}
- if(key&&!G)await loadGoogle();
- if(G){const errs=[];
-  try{const r=await google.maps.places.Place.searchByText({textQuery:q,fields:['displayName','location','formattedAddress'],language:'ar',region:'eg',locationBias:{center:c,radius:50000},maxResultCount:6});if(r.places.length)return r.places.map(p=>({lat:p.location.lat(),lng:p.location.lng(),name:p.displayName+(p.formattedAddress?'، '+p.formattedAddress:'')}))}catch(e){errs.push('Places (New): '+((e&&e.message)||e))}
-  try{const r=await new Promise((o,n)=>new google.maps.places.PlacesService(document.createElement('div')).textSearch({query:q,location:c,radius:50000,language:'ar',region:'eg'},(rs,st)=>st==='OK'?o(rs):st==='ZERO_RESULTS'?o([]):n(new Error(st))));if(r.length)return r.slice(0,6).map(p=>({lat:p.geometry.location.lat(),lng:p.geometry.location.lng(),name:p.name+(p.formatted_address?'، '+p.formatted_address:'')}))}catch(e){errs.push('Places (القديمة): '+((e&&e.message)||e))}
-  try{const r=await new Promise((o,n)=>new google.maps.Geocoder().geocode({address:q,region:'eg',language:'ar'},(rs,st)=>st==='OK'?o(rs):st==='ZERO_RESULTS'?o([]):n(new Error(st))));if(r.results.length)return r.results.slice(0,6).map(p=>({lat:p.geometry.location.lat(),lng:p.geometry.location.lng(),name:short(p.formatted_address)}))}catch(e){errs.push('Geocoding: '+((e&&e.message)||e))}
-  if(errs.length===3)S.gerr=errs.join(' | ')}
- else if(key)S.gerr='تعذر تحميل خرائط Google'+(S.gload?' ('+S.gload+')':'')+(S.gauth?' - المفتاح مرفوض':'');
- const j=await(await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=ar&countrycodes=eg&q='+encodeURIComponent(q))).json();
- return j.map(x=>({lat:+x.lat,lng:+x.lon,name:short(x.display_name)}))}
+async function search(q){
+  q = String(q || '').trim();
+  if (q.length < 2) return [];
+
+  const c = ctr();
+
+  // البحث يتم من خلال السيرفر لتجنب مشاكل المتصفح والموبايل
+  const data = await api('places/search', {
+    q: q,
+    lat: c.lat,
+    lon: c.lng
+  });
+
+  return Array.isArray(data.results) ? data.results : [];
+}
 function mkr(k,p,ic){if(!map)return;let m=LY[k];const kind=typeof ic==='number'?'car':ic;
  if(m&&(!p||m.kind!==kind)){G?m.setMap(null):map.removeLayer(m);delete LY[k];m=null}
  if(!p)return;const i=ICON(ic);
