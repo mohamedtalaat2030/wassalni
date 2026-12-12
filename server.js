@@ -14,6 +14,8 @@ let db = {
   pays: [],
   notes: [],
   subs: [],
+  lines: [],
+  sreqs: [],
   tokens: {},
   tgChats: {},
   cfg: {
@@ -28,6 +30,8 @@ let db = {
     delMul: 0.65, travelKm: 7.5, travelBase: 100, travelMin: 400, travelRound: 1.7, fixedRound: 1.9,
     triBase: 100, triKm: 8, vanBase: 250, vanKm: 12, qtrBase: 400, qtrKm: 15, jmbBase: 1200, jmbKm: 28, workerFee: 200,
     turnUrl: '', turnUser: '', turnPass: '',
+    svcOn: { ride: true, delivery: true, travel: true, freight: true, fixed: true, school: true },
+    schoolShare: 0.6, schoolWeekDisc: 5, schoolMonthDisc: 10,
     places: [
       { n: 'وسط البلد', k: 7 }, { n: 'مدينة نصر', k: 12 },
       { n: 'التجمع الخامس', k: 24 }, { n: 'مطار القاهرة', k: 19 }, { n: 'الجيزة', k: 11 }
@@ -51,6 +55,8 @@ const docs = () => [
   ...db.pays.map(p => ['pay', p.id, p]),
   ...db.notes.map(n => ['note', n.id, n]),
   ...(db.subs || []).map(s => ['sub', s.id, s]),
+  ...(db.lines || []).map(s => ['line', s.id, s]),
+  ...(db.sreqs || []).map(s => ['sreq', s.id, s]),
   ...Object.entries(db.tokens).map(([k, v]) => ['token', k, { uid: v }])
 ];
 
@@ -77,7 +83,7 @@ async function initDb() {
     await save();
     return;
   }
-  db.users = []; db.trips = []; db.pays = []; db.notes = []; db.tokens = {}; db.tgChats = {}; db.subs = [];
+  db.users = []; db.trips = []; db.pays = []; db.notes = []; db.tokens = {}; db.tgChats = {}; db.subs = []; db.lines = []; db.sreqs = [];
   for (const { kind, id: i, data } of r.rows) {
     snap.set(kind + i, JSON.stringify(data));
     if (kind === 'cfg') Object.assign(db.cfg, data);
@@ -87,6 +93,8 @@ async function initDb() {
     else if (kind === 'pay') db.pays.push(data);
     else if (kind === 'note') db.notes.push(data);
     else if (kind === 'sub') db.subs.push(data);
+    else if (kind === 'line') db.lines.push(data);
+    else if (kind === 'sreq') db.sreqs.push(data);
     else if (kind === 'token') db.tokens[i] = data.uid;
   }
   db.trips.sort((a, b) => a.created - b.created);
@@ -122,13 +130,14 @@ const PKS = { s: 'صغير', m: 'متوسط', l: 'كبير' };
 const LEAD = 30 * 60000;
 // ===== تصنيف السواقين حسب المركبة وأنواع الرحلات اللي يستقبلها =====
 const VEH = { car: { n: 'سيارة ملاكي', i: '🚗' }, scooter: { n: 'سكوتر / موتوسيكل', i: '🛵' }, tri: { n: 'تروسيكل', i: '🛺' }, van: { n: 'ميني فان', i: '🚐' }, qtr: { n: 'ربع نقل', i: '🛻' }, jmb: { n: 'جامبو (شاحنة كبيرة)', i: '🚛' } };
-const SVC_OF = v => v === 'car' ? ['ride', 'travel', 'fixed'] : v === 'scooter' ? ['ride', 'delivery'] : ['freight'];
+const SVC_OF = v => v === 'car' ? ['ride', 'travel', 'fixed', 'school'] : v === 'scooter' ? ['ride', 'delivery'] : ['freight'];
 const dVeh = u => VEH[u && u.veh] ? u.veh : 'car';
 const tripTi = t => Number.isInteger(t.ti) ? t.ti : (t.type === 'سكوتر' ? 2 : t.type === 'مريح' ? 1 : 0);
 function canTake(u, t) {
   const v = dVeh(u), svc = t.svc || 'ride';
   if (!SVC_OF(v).includes(svc)) return false;
   if (Array.isArray(u.svcs) && !u.svcs.includes(svc)) return false;
+  if (db.cfg.svcOn && db.cfg.svcOn[svc] === false) return false;
   if (svc === 'freight') return !!t.frt && t.frt.veh === v;
   if (svc === 'delivery') return v === 'scooter';
   const ti = tripTi(t);
@@ -254,7 +263,7 @@ const pub = u => ({
   approved: u.approved, blocked: u.blocked, online: u.online,
   balance: Number(u.balance) || 0, walletBalance: Number(u.walletBalance) || 0,
   rating: u.rc ? +(u.rs / u.rc).toFixed(1) : 5,
-  veh: u.role === 'driver' ? dVeh(u) : undefined, comfort: u.role === 'driver' ? u.comfort !== false : undefined,
+  veh: u.role === 'driver' ? dVeh(u) : undefined, schoolOk: u.role === 'driver' ? !!u.schoolOk : undefined, comfort: u.role === 'driver' ? u.comfort !== false : undefined,
   svcs: u.role === 'driver' ? (Array.isArray(u.svcs) ? u.svcs : SVC_OF(dVeh(u))) : undefined
 });
 
@@ -275,7 +284,8 @@ const cfgPub = () => {
     places: c.places, types: T,
     delMul: c.delMul, travelKm: c.travelKm, travelBase: c.travelBase, travelMin: c.travelMin, travelRound: c.travelRound, fixedRound: c.fixedRound,
     triBase: c.triBase, triKm: c.triKm, vanBase: c.vanBase, vanKm: c.vanKm, qtrBase: c.qtrBase, qtrKm: c.qtrKm, jmbBase: c.jmbBase, jmbKm: c.jmbKm, workerFee: c.workerFee,
-    fv: FV, veh: VEH, svcOf: { car: SVC_OF('car'), scooter: SVC_OF('scooter'), tri: SVC_OF('tri'), van: SVC_OF('van'), qtr: SVC_OF('qtr'), jmb: SVC_OF('jmb') }, turnUrl: c.turnUrl || '', turnUser: c.turnUser || '', turnPass: c.turnPass || ''
+    fv: FV, veh: VEH, svcOn: { ride: true, delivery: true, travel: true, freight: true, fixed: true, school: true, ...(c.svcOn || {}) },
+    schoolShare: c.schoolShare ?? 0.6, schoolWeekDisc: c.schoolWeekDisc ?? 5, schoolMonthDisc: c.schoolMonthDisc ?? 10, svcOf: { car: SVC_OF('car'), scooter: SVC_OF('scooter'), tri: SVC_OF('tri'), van: SVC_OF('van'), qtr: SVC_OF('qtr'), jmb: SVC_OF('jmb') }, turnUrl: c.turnUrl || '', turnUser: c.turnUser || '', turnPass: c.turnPass || ''
   };
 };
 
@@ -509,6 +519,7 @@ function genSubs(now) {
 function tick() {
   const now = Date.now();
   let ch = genSubs(now);
+  if (schoolTick(now)) ch = true;
   for (const t of db.trips) {
     if (t.status === 'scheduled') {
       const pu = db.users.find(u => u.id === t.pid);
@@ -527,6 +538,66 @@ function tick() {
   if (ch) save();
 }
 const overlap = (d, t) => db.trips.some(x => x !== t && x.did === d.id && x.status === 'booked' && Math.abs((x.at || 0) - (t.at || 0)) < 90 * 60000);
+
+// ===== خطوط المدارس =====
+const svcOpen = k => !db.cfg.svcOn || db.cfg.svcOn[k] !== false;
+const legsOf = dir => dir === 'both' ? 2 : 1;
+const PLAN = { day: 864e5, week: 7 * 864e5, month: 30 * 864e5 };
+const dayStart = (ts, tz) => { const d = zDay(ts, tz); return zTs(d.y, d.m, d.d, 0, 0, tz); };
+function lineDays(ln, from, to) { let n = 0; for (let t = from + 6 * 36e5; t < to; t += 864e5) if (ln.days.includes(zDay(t, ln.tz).wd)) n++; return n; }
+function memberPrice(c, ln, home) { const km = km_(home, ln.school); return r5(quote(c, 'ride', km, Math.max(1, Math.round(km * 2.5)), { ti: 0 }) * (c.schoolShare ?? 0.6)); }
+function planDisc(c, plan) { return plan === 'month' ? (c.schoolMonthDisc ?? 10) : plan === 'week' ? (c.schoolWeekDisc ?? 5) : 0; }
+function billAmount(c, m, days) { return Math.round(days * legsOf(m.dir) * m.price * (1 - planDisc(c, m.plan) / 100)); }
+function lineDriver(ln) { return db.users.find(u => u.id === ln.did); }
+function payBillWallet(ln, b) {
+  const c = db.cfg, pu = db.users.find(u => u.id === b.pid), d = lineDriver(ln);
+  if (!pu || !d) return false;
+  if ((Number(pu.walletBalance) || 0) < b.amount) {
+    if (!b.warned) { b.warned = 1; push(pu, '💳 رصيد محفظتك مش كفاية لدفع اشتراك المدرسة (' + b.amount + ' ج.م). اشحن المحفظة أو ادفع للسواق مباشرة'); }
+    return false;
+  }
+  pu.walletBalance = +((Number(pu.walletBalance) || 0) - b.amount).toFixed(2);
+  b.comm = +(b.amount * c.commission / 100).toFixed(2);
+  d.balance = +((Number(d.balance) || 0) + b.amount - b.comm).toFixed(2);
+  b.status = 'paid'; b.paidAt = Date.now(); b.method = 'wallet';
+  push(pu, '✅ تم خصم ' + b.amount + ' ج.م من محفظتك لاشتراك المدرسة (' + b.days + ' يوم)');
+  return true;
+}
+function schoolTick(now) {
+  let ch = false;
+  for (const ln of db.lines || []) {
+    if (!ln.active) continue;
+    for (const m of ln.members || []) {
+      if (!m.active) continue;
+      if (!m.paidUntil || m.paidUntil <= now) {
+        const start = Math.max(m.paidUntil || 0, dayStart(now, ln.tz)), end = start + PLAN[m.plan];
+        const days = lineDays(ln, start, end);
+        m.paidUntil = end; ch = true;
+        if (days > 0) {
+          const b = { id: id(), mid: m.id, pid: m.pid, student: m.student, from: start, to: end, days, amount: billAmount(db.cfg, m, days), method: m.pay, status: 'due', ts: now };
+          (ln.bills = ln.bills || []).push(b); if (ln.bills.length > 300) ln.bills.shift();
+          if (m.pay !== 'wallet' || !payBillWallet(ln, b)) {
+            push(db.users.find(u => u.id === m.pid), '🧾 اشتراك المدرسة لـ ' + m.student + ': مطلوب ' + b.amount + ' ج.م عن ' + days + ' يوم' + (m.pay === 'wallet' ? '' : '، ادفعهم للسواق ' + ln.dname + (m.pay === 'instapay' ? ' بإنستا باي' : ' كاش')));
+          }
+        }
+      }
+    }
+    for (const b of ln.bills || []) if (b.status === 'due' && b.method === 'wallet' && payBillWallet(ln, b)) ch = true;
+  }
+  return ch;
+}
+function lineView(ln, me) {
+  const mine = me.role === 'driver' || me.role === 'admin';
+  const d = lineDriver(ln) || {};
+  return {
+    id: ln.id, did: ln.did, dname: ln.dname, dphone: ln.dphone, dwallet: d.wallet || '', car: ln.car, plate: ln.plate, rating: d.rc ? +(d.rs / d.rc).toFixed(1) : 5,
+    school: ln.school, area: ln.area, radius: ln.radius, goTime: ln.goTime, retTime: ln.retTime, dir: ln.dir, days: ln.days, seats: ln.seats, active: ln.active,
+    used: (ln.members || []).filter(m => m.active).length,
+    members: (ln.members || []).filter(m => m.active && (mine || m.pid === me.id)),
+    bills: (ln.bills || []).filter(b => mine || b.pid === me.id).slice(-40),
+    runs: ln.runs || {}, abs: ln.abs || {}, tz: ln.tz
+  };
+}
 
 // ===== مكالمات VoIP (WebRTC) =====
 const calls = new Map();
@@ -660,7 +731,12 @@ async function route(P, b, me) {
       dloc: d && d.lat ? { lat: d.lat, lng: d.lng, hd: d.hd || 0 } : null,
       books: me.role === 'admin' ? [] : db.trips.filter(x => (me.role === 'driver' ? x.did === me.id && x.status === 'booked' : x.pid === me.id && ['scheduled', 'booked'].includes(x.status))).sort((x, y) => x.at - y.at).slice(0, 20),
       subs: me.role === 'passenger' ? (db.subs || []).filter(x => x.pid === me.id && x.active) : [],
-      call: incomingCall(me)
+      call: incomingCall(me),
+      lines: me.role === 'driver' ? (db.lines || []).filter(l => l.did === me.id && l.active).map(l => lineView(l, me))
+        : me.role === 'passenger' ? (db.lines || []).filter(l => (l.members || []).some(m => m.pid === me.id && m.active)).map(l => lineView(l, me)) : [],
+      sreqs: me.role === 'driver' && me.schoolOk ? (db.sreqs || []).filter(r => r.status === 'open' && (!me.lat || km_(me, r.home) <= 25)).slice(-30)
+        : me.role === 'passenger' ? (db.sreqs || []).filter(r => r.pid === me.id && r.status === 'open') : [],
+      wtops: me.role === 'passenger' ? db.pays.filter(p => p.kind === 'wallet' && p.uid === me.id).slice(-5).reverse() : undefined
     };
   }
 
@@ -723,7 +799,9 @@ async function route(P, b, me) {
         drivers, passengers,
         trips: db.trips.slice(-50).reverse(),
         notes: db.notes.slice(-30).reverse(),
-        pays: db.pays.slice(-30).reverse()
+        pays: db.pays.slice(-30).reverse(),
+        lines: (db.lines || []).slice(-60).reverse().map(l => lineView(l, me)),
+        sreqs: (db.sreqs || []).filter(r => r.status === 'open').slice(-60).reverse()
       };
     }
 
@@ -743,11 +821,22 @@ async function route(P, b, me) {
       await save(); return {};
     }
 
+    if (P === 'admin/line') {
+      const ln = (db.lines || []).find(x => x.id === b.id) || E('الخط غير موجود');
+      ln.active = !!b.active;
+      for (const m of ln.members || []) if (m.active) push(db.users.find(u => u.id === m.pid), ln.active ? '🎒 خط المدرسة رجع يشتغل' : '⚠️ الإدارة أوقفت خط المدرسة إلى ' + ln.school.name + '. تواصل مع الدعم');
+      await save(); return {};
+    }
+
     if (P === 'admin/read') { db.notes.forEach(x => { x.read = true; }); await save(); return {}; }
 
     if (P === 'admin/pay') {
       const p = db.pays.find(x => x.id === b.id && x.status === 'pending') || E('الطلب غير موجود');
-      if (b.ok) { const d = user(p.did); d.balance = +((Number(d.balance) || 0) + Number(p.amount || 0)).toFixed(2); p.status = 'approved'; }
+      if (p.kind === 'wallet') {
+        const u = user(p.uid);
+        if (b.ok) { u.walletBalance = +((Number(u.walletBalance) || 0) + Number(p.amount || 0)).toFixed(2); p.status = 'approved'; push(u, '✅ تم شحن محفظتك بـ ' + p.amount + ' ج.م. رصيدك الحالي ' + u.walletBalance + ' ج.م'); }
+        else { p.status = 'rejected'; push(u, '❌ طلب شحن المحفظة بمبلغ ' + p.amount + ' ج.م اترفض. تأكد من التحويل ورقم العملية وحاول تاني', 'urgent'); }
+      } else if (b.ok) { const d = user(p.did); d.balance = +((Number(d.balance) || 0) + Number(p.amount || 0)).toFixed(2); p.status = 'approved'; }
       else p.status = 'rejected';
       p.ts2 = Date.now(); await save(); return {};
     }
@@ -799,6 +888,7 @@ async function route(P, b, me) {
       if (typeof b.blocked === 'boolean') { u.blocked = b.blocked; if (b.blocked) u.online = false; }
       if (u.role === 'driver' && VEH[b.veh] && b.veh !== dVeh(u)) { u.veh = b.veh; u.svcs = SVC_OF(b.veh); push(u, '🚘 الإدارة غيّرت نوع مركبتك إلى ' + VEH[b.veh].n); }
       if (u.role === 'driver' && typeof b.comfort === 'boolean') u.comfort = b.comfort;
+      if (u.role === 'driver' && typeof b.schoolOk === 'boolean') { u.schoolOk = b.schoolOk; push(u, b.schoolOk ? '🎒 تم اعتمادك لخطوط المدارس. تقدر تفتح خط جديد من صفحتك' : '🎒 تم إيقاف اعتمادك لخطوط المدارس'); }
       if (b.topup) {
         const amt = Math.round(Number(b.topup) * 100) / 100;
         if (!(amt > 0 && amt <= 100000)) E('المبلغ غير صحيح');
@@ -841,6 +931,8 @@ async function route(P, b, me) {
       if (b.support !== undefined) c.support = String(b.support).replace(/\D/g, '').slice(0, 15);
       if (typeof b.promosEnabled === 'boolean') c.promosEnabled = b.promosEnabled;
       for (const [k, lo, hi] of [['delMul', 0.1, 5], ['travelKm', 0, 100], ['travelBase', 0, 10000], ['travelMin', 0, 100000], ['travelRound', 1, 3], ['fixedRound', 1, 3], ['triBase', 0, 100000], ['triKm', 0, 1000], ['vanBase', 0, 100000], ['vanKm', 0, 1000], ['qtrBase', 0, 100000], ['qtrKm', 0, 1000], ['jmbBase', 0, 100000], ['jmbKm', 0, 1000], ['workerFee', 0, 10000]]) if (b[k] !== undefined && b[k] !== '') c[k] = n(b[k], lo, hi);
+      if (b.svcOn && typeof b.svcOn === 'object') { c.svcOn = { ...(c.svcOn || {}) }; for (const k of Object.keys(SVCN).concat('school')) if (typeof b.svcOn[k] === 'boolean') c.svcOn[k] = b.svcOn[k]; }
+      for (const [k, lo, hi] of [['schoolShare', 0.2, 1.5], ['schoolWeekDisc', 0, 50], ['schoolMonthDisc', 0, 50]]) if (b[k] !== undefined && b[k] !== '') c[k] = n(b[k], lo, hi);
       if (b.turnUrl !== undefined) c.turnUrl = String(b.turnUrl).trim().slice(0, 200);
       if (b.turnUser !== undefined) c.turnUser = String(b.turnUser).trim().slice(0, 100);
       if (b.turnPass !== undefined) c.turnPass = String(b.turnPass).trim().slice(0, 100);
@@ -855,6 +947,7 @@ async function route(P, b, me) {
   if (P === 'trips') {
     if (me.role !== 'passenger') E('للركاب فقط', 403);
     const svc = SVCN[b.svc] && b.svc !== 'fixed' ? b.svc : 'ride', now = Date.now(), far = svc === 'travel' || svc === 'freight';
+    if (!svcOpen(svc)) E('الخدمة دي متوقفة مؤقتًا من الإدارة');
     let at = 0;
     if (far) {
       at = Math.round(+b.at) || 0;
@@ -920,6 +1013,7 @@ async function route(P, b, me) {
 
   if (P === 'sub') {
     if (me.role !== 'passenger') E('للركاب فقط', 403);
+    if (!svcOpen('fixed')) E('الخدمة دي متوقفة مؤقتًا من الإدارة');
     const pt = p => p && Math.abs(+p.lat) <= 90 && Math.abs(+p.lng) <= 180 ? { lat: +p.lat, lng: +p.lng } : E('موقع غير صحيح');
     const from = pt(b.from), dest = pt(b.to), km = km_(from, dest);
     if (km < .3 || km > 500) E('المسافة غير مناسبة');
@@ -1010,6 +1104,157 @@ async function route(P, b, me) {
     note('debt', 'سداد مديونية: ' + me.name + ' - ' + me.phone + ' - ' + me.car + ' ' + me.plate + ' - ' + amt + ' ج.م - مرجع: ' + (p.ref || '-'));
     await save(); return {};
   }
+
+  if (P === 'wtopup') {
+    if (me.role !== 'passenger') E('للركاب فقط', 403);
+    const amt = Math.round(+b.amount * 100) / 100; if (!(amt >= 10 && amt <= 50000)) E('المبلغ لازم يكون من 10 لحد 50000 ج.م');
+    const ref = String(b.ref || '').trim().slice(0, 60); if (ref.length < 3) E('اكتب رقم العملية أو اسم/رقم المحوَّل منه');
+    if (db.pays.some(x => x.kind === 'wallet' && x.uid === me.id && x.status === 'pending')) E('عندك طلب شحن تحت المراجعة بالفعل');
+    const p = { id: id(), kind: 'wallet', uid: me.id, dname: me.name, dphone: me.phone, amount: amt, ref, method: b.method === 'cashwallet' ? 'cashwallet' : 'instapay', status: 'pending', ts: Date.now() };
+    db.pays.push(p);
+    note('wallet', 'طلب شحن محفظة راكب: ' + me.name + ' - ' + me.phone + ' - ' + amt + ' ج.م - ' + (p.method === 'instapay' ? 'إنستا باي' : 'محفظة كاش') + ' - مرجع: ' + ref);
+    await save(); return {};
+  }
+
+  const ptOk = p => p && Math.abs(+p.lat) <= 90 && Math.abs(+p.lng) <= 180 && (+p.lat || +p.lng) ? { lat: +p.lat, lng: +p.lng, name: String(p.name || '').slice(0, 80) } : E('موقع غير صحيح');
+  const tmOk = (v, need) => { v = String(v || ''); if (!v && !need) return ''; if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) E('اكتب المواعيد صح'); return v; };
+  const daysOk = a => { const d = [...new Set((Array.isArray(a) ? a : []).map(Number).filter(x => x >= 0 && x <= 6))]; if (!d.length) E('اختار أيام الدراسة'); return d; };
+  const tzOk = z => { z = String(z || 'Africa/Cairo').slice(0, 60); try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return z; } catch { return 'Africa/Cairo'; } };
+  const mins = v => v ? (+v.slice(0, 2)) * 60 + (+v.slice(3)) : null;
+
+  if (P === 'line') {
+    if (me.role !== 'driver' || !me.approved || me.blocked) E('للسواقين المعتمدين فقط', 403);
+    if (!svcOpen('school')) E('الخدمة دي متوقفة مؤقتًا من الإدارة');
+    if (dVeh(me) !== 'car' || !me.schoolOk) E('لازم الإدارة تعتمدك لخطوط المدارس الأول');
+    const dir = ['go', 'back', 'both'].includes(b.dir) ? b.dir : 'both';
+    const ln = {
+      id: id(), did: me.id, dname: me.name, dphone: me.phone, car: me.car, plate: me.plate,
+      school: ptOk(b.school), area: ptOk(b.area), radius: Math.min(10, Math.max(1, +b.radius || 3)),
+      goTime: tmOk(b.goTime, dir !== 'back'), retTime: tmOk(b.retTime, dir !== 'go'), dir, days: daysOk(b.days),
+      seats: Math.min(7, Math.max(1, Math.round(+b.seats || 4))), tz: tzOk(b.tz), active: true, created: Date.now(), members: [], bills: [], runs: {}, abs: {}
+    };
+    if (!ln.school.name) E('اختار المدرسة');
+    (db.lines = db.lines || []).push(ln);
+    for (const r of db.sreqs || []) if (r.status === 'open' && km_(r.school, ln.school) <= 0.7 && km_(r.home, ln.area) <= ln.radius + 1)
+      push(db.users.find(u => u.id === r.pid), '🎒 فيه خط مدرسة جديد لـ ' + ln.school.name + ' قريب منك مع السواق ' + me.name + '. ادخل على "مدارس" وانضم');
+    note('school', 'خط مدرسة جديد: ' + me.name + ' - ' + ln.school.name);
+    await save(); return { id: ln.id };
+  }
+
+  const LN = () => (db.lines || []).find(x => x.id === b.lid) || E('الخط غير موجود');
+
+  if (P === 'linestop') {
+    const ln = LN(); if (ln.did !== me.id) E('مينفعش', 403);
+    ln.active = false;
+    for (const m of ln.members || []) if (m.active) push(db.users.find(u => u.id === m.pid), '⚠️ السواق ' + ln.dname + ' قفل خط المدرسة إلى ' + ln.school.name + '. دوّر على خط تاني من "مدارس"', 'urgent');
+    await save(); return {};
+  }
+
+  if (P === 'lines/find') {
+    if (me.role !== 'passenger') E('للركاب فقط', 403);
+    const home = ptOk(b.home), school = ptOk(b.school), days = (Array.isArray(b.days) ? b.days : []).map(Number);
+    const dir = ['go', 'back', 'both'].includes(b.dir) ? b.dir : 'both', g = mins(b.goTime), r2 = mins(b.retTime);
+    return (db.lines || []).filter(ln => ln.active && (ln.members || []).filter(m => m.active).length < ln.seats
+      && km_(ln.school, school) <= 0.7 && km_(ln.area, home) <= ln.radius
+      && (ln.dir === 'both' || ln.dir === dir)
+      && (!days.length || days.some(d => ln.days.includes(d)))
+      && (g == null || dir === 'back' || ln.dir === 'back' || Math.abs(mins(ln.goTime) - g) <= 45)
+      && (r2 == null || dir === 'go' || ln.dir === 'go' || Math.abs(mins(ln.retTime) - r2) <= 45)
+      && lineDriver(ln) && !lineDriver(ln).blocked)
+      .slice(0, 10).map(ln => {
+        const price = memberPrice(c, ln, home), lg = legsOf(dir === 'both' ? ln.dir : dir), now = Date.now(), st = dayStart(now, ln.tz);
+        const est = p => Math.round(lineDays(ln, st, st + PLAN[p]) * lg * price * (1 - planDisc(c, p) / 100));
+        return { ...lineView(ln, me), members: [], bills: [], price, legs: lg, est: { day: Math.round(lg * price), week: est('week'), month: est('month') } };
+      });
+  }
+
+  if (P === 'linejoin') {
+    if (me.role !== 'passenger') E('للركاب فقط', 403);
+    if (!svcOpen('school')) E('الخدمة دي متوقفة مؤقتًا من الإدارة');
+    const ln = LN(); if (!ln.active) E('الخط ده متوقف');
+    if ((ln.members || []).filter(m => m.active).length >= ln.seats) E('الخط اكتمل، اختار خط تاني');
+    const student = String(b.student || '').trim().slice(0, 40); if (!student) E('اكتب اسم الطالب');
+    const home = ptOk(b.home); if (km_(ln.area, home) > ln.radius) E('البيت بره منطقة الخط');
+    let dir = ['go', 'back', 'both'].includes(b.dir) ? b.dir : 'both'; if (ln.dir !== 'both') dir = ln.dir;
+    const m = {
+      id: id(), pid: me.id, pname: me.name, pphone: me.phone, student, grade: String(b.grade || '').slice(0, 30), home, dir,
+      plan: PLAN[b.plan] ? b.plan : 'month', pay: ['cash', 'instapay', 'wallet'].includes(b.pay) ? b.pay : 'cash',
+      price: memberPrice(c, ln, home), joined: Date.now(), active: true
+    };
+    // الفوترة تبدأ النهارده لو ميعاد الذهاب لسه ما جاش، وإلا من بكرة
+    const st = dayStart(Date.now(), ln.tz), late = ln.goTime && (Date.now() - st) / 60000 > mins(ln.goTime);
+    m.paidUntil = late ? st + 864e5 : st;
+    (ln.members = ln.members || []).push(m);
+    for (const r of db.sreqs || []) if (r.pid === me.id && r.status === 'open' && km_(r.school, ln.school) <= 0.7) r.status = 'done';
+    push(lineDriver(ln), '🎒 ' + me.name + ' ضم الطالب ' + student + ' لخط ' + ln.school.name + ' (' + ({ day: 'يومي', week: 'أسبوعي', month: 'شهري' })[m.plan] + ')', 'urgent');
+    schoolTick(Date.now());
+    await save(); return { mid: m.id };
+  }
+
+  if (P === 'lineleave') {
+    const ln = LN(), m = (ln.members || []).find(x => x.id === b.mid && x.active) || E('الاشتراك غير موجود');
+    if (m.pid !== me.id && ln.did !== me.id) E('مينفعش', 403);
+    m.active = false; m.left = Date.now();
+    // استرجاع الأيام اللي ما اتنفذتش من آخر فاتورة اتدفعت بالمحفظة
+    const now = Date.now(), pb = (ln.bills || []).filter(x => x.mid === m.id && x.status === 'paid' && x.method === 'wallet' && x.to > now).pop();
+    if (pb) {
+      const left = lineDays(ln, Math.max(dayStart(now, ln.tz) + 864e5, pb.from), pb.to), ref = pb.days ? Math.round(pb.amount * Math.min(left, pb.days) / pb.days) : 0;
+      if (ref > 0) {
+        const pu = db.users.find(u => u.id === m.pid), d = lineDriver(ln), cm = +(ref * db.cfg.commission / 100).toFixed(2);
+        if (pu) pu.walletBalance = +((Number(pu.walletBalance) || 0) + ref).toFixed(2);
+        if (d) d.balance = +((Number(d.balance) || 0) - ref + cm).toFixed(2);
+        pb.refund = ref; push(pu, '💳 رجعنالك ' + ref + ' ج.م في المحفظة عن الأيام اللي ما اتنفذتش');
+      }
+    }
+    for (const x of ln.bills || []) if (x.mid === m.id && x.status === 'due') x.status = 'void';
+    push(me.id === ln.did ? db.users.find(u => u.id === m.pid) : lineDriver(ln), '🎒 تم إلغاء اشتراك الطالب ' + m.student + ' في خط ' + ln.school.name);
+    await save(); return {};
+  }
+
+  if (P === 'labs') {
+    const ln = LN(), m = (ln.members || []).find(x => x.id === b.mid && x.active && x.pid === me.id) || E('مينفعش');
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(b.day) ? b.day : zDay(Date.now(), ln.tz).key;
+    ln.abs = ln.abs || {}; const a = ln.abs[day] = ln.abs[day] || [];
+    const on = !a.includes(m.id); ln.abs[day] = on ? [...a, m.id] : a.filter(x => x !== m.id);
+    push(lineDriver(ln), on ? '🙋 ' + m.student + ' غايب يوم ' + day + ' (خط ' + ln.school.name + ')' : '✅ ' + m.student + ' هيحضر يوم ' + day + ' (خط ' + ln.school.name + ')', 'urgent');
+    for (const k of Object.keys(ln.abs)) if (k < zDay(Date.now() - 10 * 864e5, ln.tz).key) delete ln.abs[k];
+    await save(); return {};
+  }
+
+  if (P === 'lrun') {
+    const ln = LN(); if (ln.did !== me.id) E('مينفعش', 403);
+    const m = (ln.members || []).find(x => x.id === b.mid && x.active) || E('الطالب غير موجود');
+    const leg = b.leg === 'back' ? 'back' : 'go', key = zDay(Date.now(), ln.tz).key + ':' + leg;
+    ln.runs = ln.runs || {}; const r = ln.runs[key] = ln.runs[key] || { p: [], d: [] };
+    const pu = db.users.find(u => u.id === m.pid);
+    if (b.act === 'pick' && !r.p.includes(m.id)) { r.p.push(m.id); push(pu, '🚗 ' + m.student + ' ركب مع السواق ' + ln.dname + (leg === 'go' ? ' في الطريق للمدرسة' : ' في الطريق للبيت'), 'urgent'); }
+    if (b.act === 'drop' && !r.d.includes(m.id)) { r.d.push(m.id); push(pu, leg === 'go' ? '🏫 ' + m.student + ' وصل المدرسة بالسلامة' : '🏠 ' + m.student + ' وصل البيت بالسلامة', 'urgent'); }
+    for (const k of Object.keys(ln.runs)) if (k.slice(0, 10) < zDay(Date.now() - 10 * 864e5, ln.tz).key) delete ln.runs[k];
+    await save(); return {};
+  }
+
+  if (P === 'lbillpaid') {
+    const ln = LN(); if (ln.did !== me.id) E('مينفعش', 403);
+    const bl = (ln.bills || []).find(x => x.id === b.bid && x.status === 'due') || E('الفاتورة غير موجودة');
+    bl.status = 'paid'; bl.paidAt = Date.now(); bl.comm = +(bl.amount * c.commission / 100).toFixed(2);
+    me.balance = +((Number(me.balance) || 0) - bl.comm).toFixed(2);
+    push(db.users.find(u => u.id === bl.pid), '✅ السواق أكد استلام ' + bl.amount + ' ج.م اشتراك المدرسة لـ ' + bl.student);
+    await save(); return {};
+  }
+
+  if (P === 'sreq') {
+    if (me.role !== 'passenger') E('للركاب فقط', 403);
+    if (!svcOpen('school')) E('الخدمة دي متوقفة مؤقتًا من الإدارة');
+    const r = { id: id(), pid: me.id, pname: me.name, pphone: me.phone, student: String(b.student || '').trim().slice(0, 40) || E('اكتب اسم الطالب'),
+      home: ptOk(b.home), school: ptOk(b.school), dir: ['go', 'back', 'both'].includes(b.dir) ? b.dir : 'both', days: daysOk(b.days),
+      goTime: tmOk(b.goTime), retTime: tmOk(b.retTime), status: 'open', ts: Date.now() };
+    if (!r.school.name) E('اختار المدرسة');
+    (db.sreqs = db.sreqs || []).push(r); if (db.sreqs.length > 500) db.sreqs.shift();
+    note('school', 'طلب خط مدرسة بدون خط متاح: ' + me.name + ' - ' + r.student + ' - ' + r.school.name);
+    await save(); return {};
+  }
+
+  if (P === 'sreqcancel') { const r = (db.sreqs || []).find(x => x.id === b.id && x.pid === me.id) || E('الطلب غير موجود'); r.status = 'cancelled'; await save(); return {}; }
 
   if (P === 'svcpref') {
     if (me.role !== 'driver') E('للسواقين فقط', 403);
