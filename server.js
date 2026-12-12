@@ -5,7 +5,6 @@ const { Pool } = require('pg');
 const PORT = process.env.PORT || 3000;
 const F = path.join(__dirname, 'data.json');
 const UP = path.join(__dirname, 'uploads');
-const VOIP_DIR = path.join(__dirname, 'voip_recordings');
 const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9232953163:AAGs2aYOaDwwilseA894jjuqzY00_xeIYcs';
 const TG_BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || 'wassalni2030_bot';
 
@@ -407,7 +406,7 @@ async function route(P, b, me) {
 
   if (P === 'login') {
     if (b.phone === 'admin' && b.pin === c.adminPin) return { token: token('admin') };
-    const u = db.users.find(x => !x.archived && samePhone(x.phone, b.phone || '') && x.ph === hash(b.pin || '', b.phone));
+    const u = db.users.find(x => !x.archived && samePhone(x.phone, b.phone || '') && x.ph === hash(b.pin || '', x.phone));
     if (!u) E('الرقم أو الـ PIN غلط', 401);
     return { token: token(u.id) };
   }
@@ -495,10 +494,7 @@ async function route(P, b, me) {
         },
         users: db.users.filter(u => !u.archived).map(pub),
         drivers, passengers,
-        trips: db.trips.slice(-50).reverse().map(tr => ({
-          ...tr,
-          voipRecs: (tr.voipRecs || []).map(r => ({ ts: r.ts, by: r.by, mime: r.mime }))
-        })),
+        trips: db.trips.slice(-50).reverse(),
         notes: db.notes.slice(-30).reverse(),
         pays: db.pays.slice(-30).reverse()
       };
@@ -643,7 +639,7 @@ async function route(P, b, me) {
       fare: Math.min(Math.max(Math.round(+b.fare) || s, Math.ceil(s * .5)), Math.round(s * (1 + c.maxRaise / 100))),
       sug: s, pay: ['instapay', 'wallet'].includes(b.pay) ? b.pay : 'cash',
       promo: bp ? { id: bp.id, pct: bp.pct, type: bp.type } : null,
-      status: 'open', offers: [], msgs: [], calls: [], voipRecs: [], created: Date.now()
+      status: 'open', offers: [], msgs: [], created: Date.now()
     });
     await save(); return {};
   }
@@ -745,32 +741,9 @@ async function route(P, b, me) {
 
   if (P === 'calllog') {
     if (!t || (t.pid !== me.id && t.did !== me.id)) E('مينفعش');
-    (t.calls = t.calls || []).push({ f: t.pid === me.id ? 'p' : 'd', mode: b.mode === 'voip' ? 'voip' : 'tel', ts: Date.now() });
+    (t.calls = t.calls || []).push({ f: t.pid === me.id ? 'p' : 'd', ts: Date.now() });
     if (t.calls.length > 50) t.calls.shift();
     await save(); return {};
-  }
-
-  if (P === 'voip/signal') {
-    if (!t || (t.pid !== me.id && t.did !== me.id)) E('مينفعش');
-    const kind = ['offer', 'answer', 'hangup'].includes(b.kind) ? b.kind : 'offer';
-    t.voip = { from: me.id, kind, sdp: String(b.sdp || '').slice(0, 20000), ts: Date.now() };
-    await save(); return {};
-  }
-
-  if (P === 'voip/record') {
-    if (!t || (t.pid !== me.id && t.did !== me.id)) E('مينفعش');
-    const buf = Buffer.from(String(b.audioBase64 || ''), 'base64');
-    if (buf.length < 30 || buf.length > 8e6) E('تسجيل غير صالح');
-    fs.mkdirSync(VOIP_DIR, { recursive: true });
-    const recId = id() + '_' + Date.now();
-    const ext = String(b.mime || '').includes('mp4') ? 'm4a' : 'webm';
-    const filePath = path.join(VOIP_DIR, `${t.id}_${recId}.${ext}`);
-    fs.writeFileSync(filePath, buf);
-    t.voipRecs = t.voipRecs || [];
-    const by = t.pid === me.id ? 'p' : 'd';
-    t.voipRecs.push({ file: path.basename(filePath), mime: String(b.mime || 'audio/webm'), by, ts: Date.now() });
-    note('voip', 'تسجيل مكالمة VoIP في رحلة إلى ' + t.to + ' بواسطة ' + (by === 'p' ? 'الراكب ' + t.pname : 'السواق ' + t.dname));
-    await save(); return { saved: true };
   }
 
   if (P === 'lost') {
@@ -877,8 +850,7 @@ async function route(P, b, me) {
 initDb().then(() => {
   pollTelegram();
   http.createServer(async (q, r) => {
-    const urlObj = new URL(q.url, 'http://x');
-    const p = urlObj.pathname;
+    const p = new URL(q.url, 'http://x').pathname;
     r.setHeader('Access-Control-Allow-Origin', '*');
     r.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     r.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -893,8 +865,7 @@ initDb().then(() => {
       for await (const x of q) { s += x; if (s.length > 14e6) { r.writeHead(413); return r.end(); } }
       try { b = JSON.parse(s || '{}'); } catch {}
     }
-    const bearer = (q.headers.authorization || '').slice(7);
-    const uid = db.tokens[bearer || urlObj.searchParams.get('token') || ''];
+    const uid = db.tokens[(q.headers.authorization || '').slice(7)];
     const me = uid === 'admin' ? { id: 'admin', role: 'admin', name: 'الإدارة' } : db.users.find(u => u.id === uid);
     if (me && me.role !== 'admin') me.seen = Date.now();
     if (p.startsWith('/api/admin/doc/')) {
@@ -902,18 +873,6 @@ initDb().then(() => {
       if (!me || me.role !== 'admin' || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
       r.writeHead(200, { 'Content-Type': 'application/pdf' });
       return r.end(fs.readFileSync(f));
-    }
-    if (p.startsWith('/api/admin/voip/')) {
-      const parts = p.split('/').filter(Boolean);
-      const tid = (parts[3] || '').replace(/[^a-zA-Z0-9_-]/g, '');
-      const idx = Number(parts[4]);
-      const tr = db.trips.find(x => x.id === tid);
-      const rec = tr && Array.isArray(tr.voipRecs) && tr.voipRecs[idx];
-      if (!me || me.role !== 'admin' || !rec || !rec.file) { r.writeHead(404); return r.end(); }
-      const fp = path.join(VOIP_DIR, path.basename(rec.file));
-      if (!fs.existsSync(fp)) { r.writeHead(404); return r.end(); }
-      r.writeHead(200, { 'Content-Type': rec.mime || 'audio/webm' });
-      return r.end(fs.readFileSync(fp));
     }
     const send = (o, c = 200) => { r.writeHead(c, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(o)); };
     try { send(await route(p.slice(5), b, me)); } catch (e) { send({ error: e.message }, e.code || 400); }
