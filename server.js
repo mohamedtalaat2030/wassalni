@@ -13,6 +13,7 @@ let db = {
   trips: [],
   pays: [],
   notes: [],
+  subs: [],
   tokens: {},
   tgChats: {},
   cfg: {
@@ -23,6 +24,10 @@ let db = {
     discMax: 50, tiers: '20:2,50:4,100:6', bonusEnabled: true,
     drefPct: 1, drefTrips: 30, drefEnabled: true,
     lostWait: 15, promosEnabled: true, commDeducted: 0,
+    // أسعار الخدمات الجديدة (قابلة للتعديل من لوحة الإدارة)
+    delMul: 0.65, travelKm: 7.5, travelBase: 100, travelMin: 400, travelRound: 1.7, fixedRound: 1.9,
+    triBase: 100, triKm: 8, vanBase: 250, vanKm: 12, qtrBase: 400, qtrKm: 15, jmbBase: 1200, jmbKm: 28, workerFee: 200,
+    turnUrl: '', turnUser: '', turnPass: '',
     places: [
       { n: 'وسط البلد', k: 7 }, { n: 'مدينة نصر', k: 12 },
       { n: 'التجمع الخامس', k: 24 }, { n: 'مطار القاهرة', k: 19 }, { n: 'الجيزة', k: 11 }
@@ -45,6 +50,7 @@ const docs = () => [
   ...db.trips.map(t => ['trip', t.id, t]),
   ...db.pays.map(p => ['pay', p.id, p]),
   ...db.notes.map(n => ['note', n.id, n]),
+  ...(db.subs || []).map(s => ['sub', s.id, s]),
   ...Object.entries(db.tokens).map(([k, v]) => ['token', k, { uid: v }])
 ];
 
@@ -64,13 +70,14 @@ const save = () => { chain = chain.then(flush).catch(e => console.error('DB erro
 
 async function initDb() {
   await pool.query('create table if not exists docs(kind text, id text, data jsonb not null, primary key(kind,id))');
+  await pool.query('create table if not exists blobs(id text primary key, kind text, owner text, mime text, data bytea, ts bigint)');
   const r = await pool.query('select kind,id,data from docs');
   if (!r.rows.length) {
     try { Object.assign(db, JSON.parse(fs.readFileSync(F, 'utf8'))); console.log('تم نقل data.json إلى PostgreSQL'); } catch {}
     await save();
     return;
   }
-  db.users = []; db.trips = []; db.pays = []; db.notes = []; db.tokens = {}; db.tgChats = {};
+  db.users = []; db.trips = []; db.pays = []; db.notes = []; db.tokens = {}; db.tgChats = {}; db.subs = [];
   for (const { kind, id: i, data } of r.rows) {
     snap.set(kind + i, JSON.stringify(data));
     if (kind === 'cfg') Object.assign(db.cfg, data);
@@ -79,6 +86,7 @@ async function initDb() {
     else if (kind === 'trip') db.trips.push(data);
     else if (kind === 'pay') db.pays.push(data);
     else if (kind === 'note') db.notes.push(data);
+    else if (kind === 'sub') db.subs.push(data);
     else if (kind === 'token') db.tokens[i] = data.uid;
   }
   db.trips.sort((a, b) => a.created - b.created);
@@ -107,6 +115,88 @@ const id = () => crypto.randomBytes(5).toString('hex');
 const hash = (p, s) => crypto.createHash('sha256').update(s + p).digest('hex');
 const T = [{ n: 'اقتصادي', m: 1, i: '🚗' }, { n: 'مريح', m: 1.4, i: '🚙' }, { n: 'سكوتر', m: .65, i: '🛵' }];
 const ACT = ['open', 'accepted', 'arrived', 'started'];
+// ===== الخدمات الجديدة والتسعير =====
+const FV = { tri: { n: 'تروسيكل', kg: 500, i: '🛺' }, van: { n: 'ميني فان', kg: 700, i: '🚐' }, qtr: { n: 'ربع نقل', kg: 1300, i: '🛻' }, jmb: { n: 'جامبو (شاحنة كبيرة)', kg: 5000, i: '🚛' } };
+const SVCN = { ride: 'مشوار', delivery: 'توصيل طرد', travel: 'سفر', freight: 'شحن ثقيل', fixed: 'رحلة ثابتة' };
+const PKS = { s: 'صغير', m: 'متوسط', l: 'كبير' };
+const LEAD = 30 * 60000; // الرحلة المجدولة تتحول لطلب فوري قبل موعدها بنصف ساعة
+const r5 = x => Math.max(5, Math.round(x / 5) * 5);
+function quote(c, svc, km, min, o = {}) {
+  const ty = T[o.ti] || T[0];
+  const ride = c.base + (c.perKm > 0 ? km * c.perKm : (km * 4 + min * .75));
+  if (svc === 'delivery') return r5(ride * (c.delMul ?? .65) + ({ s: 0, m: 10, l: 25 }[o.size] || 0) + Math.max(0, (+o.weight || 0) - 5) * 2);
+  if (svc === 'travel') { const one = Math.max(c.travelMin ?? 400, (c.travelBase ?? 100) + km * (c.travelKm ?? 7.5)) * ty.m; return r5(o.round ? one * (c.travelRound ?? 1.7) : one); }
+  if (svc === 'freight') { const v = FV[o.veh] ? o.veh : 'tri'; return r5((+c[v + 'Base'] || 0) + km * (+c[v + 'Km'] || 0) + Math.min(10, Math.max(0, Math.round(+o.workers || 0))) * (c.workerFee ?? 200)); }
+  if (svc === 'fixed') { const one = ride * ty.m; return r5(o.dir === 'both' ? one * (c.fixedRound ?? 1.9) / 2 : one); }
+  return r5(ride * ty.m);
+}
+// توقيت المنطقة (القاهرة افتراضيًا) لحساب مواعيد الرحلات الثابتة
+const tzOff = (ts, tz) => { try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ts)).map(x => [x.type, x.value])); return Date.UTC(+p.year, p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ts / 1000) * 1000; } catch { return 2 * 36e5; } };
+const zDay = (ts, tz) => { const d = new Date(ts + tzOff(ts, tz)); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), wd: d.getUTCDay(), key: d.toISOString().slice(0, 10) }; };
+const zTs = (y, m, d, hh, mm, tz) => { const g = Date.UTC(y, m, d, hh, mm); return g - tzOff(g - tzOff(g, tz), tz); };
+const blobPut = async (kind, owner, mime, buf) => { const bid = id() + id(); await pool.query('insert into blobs(id,kind,owner,mime,data,ts) values($1,$2,$3,$4,$5,$6)', [bid, kind, owner, mime, buf, Date.now()]); return bid; };
+// ===== البحث عن الأماكن (TomTom + Photon + OpenStreetMap) =====
+const placeCache = new Map();
+async function placeSearch(b) {
+  const c = db.cfg;
+  const q = String(b.q || '').trim().slice(0, 160);
+  if (q.length < 2) return { results: [] };
+  const lat = Number.isFinite(Number(b.lat)) && Number(b.lat) ? Number(b.lat) : 30.0444;
+  const lon = Number.isFinite(Number(b.lon)) && Number(b.lon) ? Number(b.lon) : 31.2357;
+  const ck = q.toLowerCase() + '|' + lat.toFixed(2) + '|' + lon.toFixed(2);
+  const hit = placeCache.get(ck);
+  if (hit && Date.now() - hit.ts < 10 * 60000) return hit.v;
+  const UA = { 'User-Agent': 'WassalniApp/1.0 (place search)', 'Accept-Language': 'ar,en' };
+  const tomtom = async () => {
+    if (!c.tomtomKey) return [];
+    const u = new URL('https://api.tomtom.com/search/2/search/' + encodeURIComponent(q) + '.json');
+    u.search = new URLSearchParams({ key: c.tomtomKey, limit: '10', lat: String(lat), lon: String(lon), countrySet: 'EG', language: 'ar', typeahead: 'true' }).toString();
+    const r = await fetch(u, { signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw new Error('TomTom ' + r.status);
+    const j = await r.json();
+    return (j.results || []).map(x => ({
+      lat: x.position && x.position.lat, lng: x.position && x.position.lon,
+      name: (x.poi && x.poi.name) || (x.address && (x.address.streetName || x.address.municipalitySubdivision || x.address.municipality)) || (x.address && x.address.freeformAddress),
+      addr: x.address && x.address.freeformAddress,
+      cat: x.poi ? ((x.poi.categories || [])[0] || 'poi') : (x.entityType || x.type || '')
+    }));
+  };
+  const photon = async () => {
+    const u = new URL('https://photon.komoot.io/api/');
+    u.search = new URLSearchParams({ q, lat: String(lat), lon: String(lon), limit: '12' }).toString();
+    const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw new Error('Photon ' + r.status);
+    const j = await r.json();
+    return (j.features || []).filter(f => !f.properties || !f.properties.countrycode || f.properties.countrycode === 'EG').map(f => {
+      const p = f.properties || {}, g = (f.geometry && f.geometry.coordinates) || [];
+      return { lat: g[1], lng: g[0], name: p.name || [p.street, p.housenumber].filter(Boolean).join(' '), addr: [p.street, p.district || p.locality, p.city || p.county, p.state].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join('، '), cat: p.osm_value || p.type || '' };
+    });
+  };
+  const nominatim = async () => {
+    const u = new URL('https://nominatim.openstreetmap.org/search');
+    u.search = new URLSearchParams({ format: 'jsonv2', q, limit: '8', countrycodes: 'eg', 'accept-language': 'ar,en', viewbox: `${lon - 0.7},${lat + 0.7},${lon + 0.7},${lat - 0.7}`, bounded: '0' }).toString();
+    const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('OSM ' + r.status);
+    const j = await r.json();
+    return (j || []).map(x => ({ lat: x.lat, lng: x.lon, name: x.name || String(x.display_name || '').split(',')[0], addr: x.display_name, cat: x.type || x.category || '' }));
+  };
+  const [a, b2] = await Promise.allSettled([tomtom(), photon()]);
+  let rows = [...(a.status === 'fulfilled' ? a.value : []), ...(b2.status === 'fulfilled' ? b2.value : [])];
+  if (!rows.length) { try { rows = await nominatim(); } catch (e) { console.warn('Place search failed:', e.message); } }
+  const seen = new Set(), results = [];
+  for (const x of rows) {
+    const o = { lat: Number(x.lat), lng: Number(x.lng), name: String(x.name || '').trim().slice(0, 90), addr: String(x.addr || '').trim().slice(0, 140), cat: String(x.cat || '').toLowerCase().slice(0, 40) };
+    if (!Number.isFinite(o.lat) || !Number.isFinite(o.lng) || !o.name) continue;
+    const k = o.name + '|' + o.lat.toFixed(3) + '|' + o.lng.toFixed(3);
+    if (seen.has(k)) continue; seen.add(k);
+    if (o.addr === o.name) o.addr = '';
+    results.push(o);
+    if (results.length >= 10) break;
+  }
+  const v = results.length ? { results } : { results: [], error: rows.length ? '' : 'تعذر تحميل اقتراحات الأماكن' };
+  if (results.length) { placeCache.set(ck, { ts: Date.now(), v }); if (placeCache.size > 500) placeCache.delete(placeCache.keys().next().value); }
+  return v;
+}
 const E = (m, c = 400) => { const e = new Error(m); e.code = c; throw e; };
 
 const isOpen = kind => {
@@ -141,7 +231,10 @@ const cfgPub = () => {
     lostWait: c.lostWait, promosEnabled: c.promosEnabled !== false,
     tgBotUsername: TG_BOT_USERNAME,
     base: c.base, perKm: c.perKm, commission: c.commission, minBalance: c.minBalance,
-    places: c.places, types: T
+    places: c.places, types: T,
+    delMul: c.delMul, travelKm: c.travelKm, travelBase: c.travelBase, travelMin: c.travelMin, travelRound: c.travelRound, fixedRound: c.fixedRound,
+    triBase: c.triBase, triKm: c.triKm, vanBase: c.vanBase, vanKm: c.vanKm, qtrBase: c.qtrBase, qtrKm: c.qtrKm, jmbBase: c.jmbBase, jmbKm: c.jmbKm, workerFee: c.workerFee,
+    fv: FV, turnUrl: c.turnUrl || '', turnUser: c.turnUser || '', turnPass: c.turnPass || ''
   };
 };
 
@@ -330,118 +423,95 @@ function checkLost() {
 }
 setInterval(checkLost, 30000);
 
-async function route(P, b, me) {
-  // البحث عن الأماكن: TomTom أولاً، ثم OpenStreetMap تلقائيًا
-  if (P === 'places/search') {
-    const q = String(b.q || '').trim().slice(0, 160);
-    if (q.length < 2) return { results: [] };
-
-    const lat = Number.isFinite(Number(b.lat)) ? Number(b.lat) : 30.0444;
-    const lon = Number.isFinite(Number(b.lon)) ? Number(b.lon) : 31.2357;
-
-    const clean = rows => (rows || []).map(x => ({
-      lat: Number(x.lat),
-      lng: Number(x.lng),
-      name: String(x.name || '').trim()
-    })).filter(x =>
-      Number.isFinite(x.lat) &&
-      Number.isFinite(x.lng) &&
-      x.name
-    ).slice(0, 7);
-
-    // المحاولة الأولى: TomTom
-    if (c.tomtomKey) {
-      try {
-        const u = new URL(
-          'https://api.tomtom.com/search/2/search/' +
-          encodeURIComponent(q) + '.json'
-        );
-
-        u.search = new URLSearchParams({
-          key: c.tomtomKey,
-          limit: '7',
-          lat: String(lat),
-          lon: String(lon),
-          countrySet: 'EG',
-          language: 'ar'
-        }).toString();
-
-        const r = await fetch(u, {
-          signal: AbortSignal.timeout(7000)
+// ===== الحجوزات المجدولة والرحلات الثابتة =====
+function refundWallet(t) {
+  if (t.pay === 'wallet' && Number(t.walletPaid) > 0) {
+    const pu = db.users.find(u => u.id === t.pid);
+    if (pu) pu.walletBalance = +((Number(pu.walletBalance) || 0) + Number(t.walletPaid)).toFixed(2);
+    t.walletPaid = 0; t.cashRemainder = 0;
+  }
+}
+function genSubs(now) {
+  let ch = false;
+  for (const sb of db.subs || []) {
+    if (!sb.active) continue;
+    const pu = db.users.find(u => u.id === sb.pid);
+    if (!pu || pu.archived || pu.blocked) continue;
+    sb.made = sb.made || {};
+    for (let k = 0; k < 2; k++) {
+      const dd = zDay(now + k * 864e5, sb.tz);
+      if (!sb.days.includes(dd.wd)) continue;
+      const legs = sb.dir === 'go' ? [['go', sb.time]] : sb.dir === 'back' ? [['back', sb.ret]] : [['go', sb.time], ['back', sb.ret]];
+      for (const [leg, tm] of legs) {
+        const key = dd.key + ':' + leg;
+        if (sb.made[key] || !tm) continue;
+        const [hh, mm] = tm.split(':').map(Number), at = zTs(dd.y, dd.m, dd.d, hh, mm, sb.tz);
+        if (at <= now + 5 * 60000 || at - now > 26 * 36e5) continue;
+        sb.made[key] = 1;
+        const back = leg === 'back';
+        db.trips.push({
+          id: id(), pid: sb.pid, pname: pu.name, pphone: pu.phone,
+          to: back ? sb.fromName : sb.to, fromName: back ? sb.to : sb.fromName,
+          from: back ? sb.dest : sb.from, dest: back ? sb.from : sb.dest,
+          km: sb.km, routeMinutes: sb.minutes, type: '📅 رحلة ثابتة · ' + (T[sb.ti] || T[0]).n + ' · ' + (back ? 'عودة' : 'ذهاب'),
+          svc: 'fixed', sub: sb.id, leg, at, fare: sb.fare, sug: sb.sug, pay: sb.pay, promo: null,
+          status: 'scheduled', offers: [], msgs: [], created: now
         });
-
-        if (r.ok) {
-          const j = await r.json();
-
-          const results = clean((j.results || []).map(x => ({
-            lat: x.position && x.position.lat,
-            lng: x.position && x.position.lon,
-            name: [
-              x.poi && x.poi.name,
-              x.address && x.address.freeformAddress
-            ].filter(Boolean).join('، ')
-          })));
-
-          if (results.length) {
-            return { results, provider: 'tomtom' };
-          }
-        }
-      } catch (e) {
-        console.warn('TomTom search fallback:', e.message);
+        ch = true;
       }
     }
-
-    // المحاولة الثانية: OpenStreetMap
-    try {
-      const u = new URL(
-        'https://nominatim.openstreetmap.org/search'
-      );
-
-      u.search = new URLSearchParams({
-        format: 'jsonv2',
-        q,
-        limit: '7',
-        countrycodes: 'eg',
-        'accept-language': 'ar,en',
-        addressdetails: '1',
-        viewbox: `${lon - 0.7},${lat + 0.7},${lon + 0.7},${lat - 0.7}`,
-        bounded: '0'
-      }).toString();
-
-      const r = await fetch(u, {
-        headers: {
-          'User-Agent': 'WassalniApp/1.0 (place search)',
-          'Accept-Language': 'ar,en'
-        },
-        signal: AbortSignal.timeout(10000)
-      });
-
-      if (!r.ok) {
-        throw new Error('OpenStreetMap HTTP ' + r.status);
+    const old = zDay(now - 3 * 864e5, sb.tz).key;
+    for (const k of Object.keys(sb.made)) if (k.slice(0, 10) < old) delete sb.made[k];
+  }
+  return ch;
+}
+function tick() {
+  const now = Date.now();
+  let ch = genSubs(now);
+  for (const t of db.trips) {
+    if (t.status === 'scheduled') {
+      const pu = db.users.find(u => u.id === t.pid);
+      if (now - t.at > 2 * 36e5) { t.status = 'cancelled'; t.cby = 'x'; push(pu, '⌛ انتهى موعد رحلتك المجدولة إلى ' + t.to + ' بدون ما سواق يقبلها'); ch = true; }
+      else if (t.at - now <= LEAD && pu && !active(pu)) { t.status = 'open'; t.created = now; push(pu, '⏰ قرب ميعاد رحلتك إلى ' + t.to + '، وطلبك ظاهر دلوقتي لكل السواقين القريبين'); ch = true; }
+    } else if (t.status === 'booked' && t.at - now <= LEAD) {
+      const pu = db.users.find(u => u.id === t.pid), d = db.users.find(u => u.id === t.did);
+      if (pu && d && !active(pu) && !active(d)) {
+        t.status = 'accepted'; t.acc = now;
+        push(pu, '⏰ ميعاد رحلتك قرب، السواق ' + t.dname + ' في طريقه ليك');
+        push(d, '⏰ ميعاد رحلتك المحجوزة مع ' + t.pname + ' قرب، اتحرك لمكان الالتقاء', 'urgent');
+        ch = true;
       }
-
-      const j = await r.json();
-
-      const results = clean((j || []).map(x => ({
-        lat: x.lat,
-        lng: x.lon,
-        name: x.name || x.display_name
-      })));
-
-      return {
-        results,
-        provider: 'nominatim'
-      };
-
-    } catch (e) {
-      console.error('Place search failed:', e.message);
-
-      return {
-        results: [],
-        error: 'تعذر تحميل اقتراحات الأماكن. تأكد من اتصال السيرفر بالإنترنت.'
-      };
     }
   }
+  if (ch) save();
+}
+const overlap = (d, t) => db.trips.some(x => x !== t && x.did === d.id && x.status === 'booked' && Math.abs((x.at || 0) - (t.at || 0)) < 90 * 60000);
+
+// ===== مكالمات VoIP (WebRTC) =====
+const calls = new Map();
+const callOk = t => t && t.did && (['accepted', 'arrived', 'started', 'booked'].includes(t.status) || (t.lost && t.lost.status === 'open'));
+const callLog = k => { const t = db.trips.find(x => x.id === k.tid); return t && (t.calls || []).find(x => x.id === k.id); };
+function endCall(k, st) {
+  if (['ended', 'missed', 'declined'].includes(k.status)) return;
+  k.status = st; k.end = Date.now();
+  const l = callLog(k);
+  if (l) { l.status = st; l.dur = k.acc ? Math.round((k.end - k.acc) / 1000) : 0; }
+  if (st === 'missed') push(db.users.find(u => u.id === k.callee), '📞 مكالمة فائتة من ' + k.cname);
+  save();
+  setTimeout(() => calls.delete(k.id), 120000);
+}
+function incomingCall(me) {
+  for (const k of calls.values()) {
+    if (k.callee !== me.id || k.status !== 'ringing') continue;
+    if (Date.now() - k.ts > 45000) { endCall(k, 'missed'); continue; }
+    return { cid: k.id, tid: k.tid, name: k.cname, sdp: k.offer };
+  }
+  return null;
+}
+
+async function route(P, b, me) {
+  // البحث عن الأماكن (تم إصلاح خطأ استخدام c قبل تعريفه اللي كان بيوقف البحث تمامًا)
+  if (P === 'places/search') return placeSearch(b);
   const c = db.cfg;
 
   if (P === 'register') {
@@ -544,7 +614,10 @@ async function route(P, b, me) {
       ref: me.role === 'admin' ? null : { code: me.code, count: db.users.filter(x => !x.archived && x.refBy === me.id).length, earn: me.refEarn || 0 },
       bonus: me.role === 'driver' ? driverBonus(me) : null,
       pays: me.role === 'driver' ? db.pays.filter(p => p.did === me.id).slice(-5).reverse() : [],
-      dloc: d && d.lat ? { lat: d.lat, lng: d.lng, hd: d.hd || 0 } : null
+      dloc: d && d.lat ? { lat: d.lat, lng: d.lng, hd: d.hd || 0 } : null,
+      books: me.role === 'admin' ? [] : db.trips.filter(x => (me.role === 'driver' ? x.did === me.id && x.status === 'booked' : x.pid === me.id && ['scheduled', 'booked'].includes(x.status))).sort((x, y) => x.at - y.at).slice(0, 20),
+      subs: me.role === 'passenger' ? (db.subs || []).filter(x => x.pid === me.id && x.active) : [],
+      call: incomingCall(me)
     };
   }
 
@@ -722,6 +795,10 @@ async function route(P, b, me) {
       if (b.tomtomKey !== undefined) c.tomtomKey = String(b.tomtomKey).trim().slice(0, 200);
       if (b.support !== undefined) c.support = String(b.support).replace(/\D/g, '').slice(0, 15);
       if (typeof b.promosEnabled === 'boolean') c.promosEnabled = b.promosEnabled;
+      for (const [k, lo, hi] of [['delMul', 0.1, 5], ['travelKm', 0, 100], ['travelBase', 0, 10000], ['travelMin', 0, 100000], ['travelRound', 1, 3], ['fixedRound', 1, 3], ['triBase', 0, 100000], ['triKm', 0, 1000], ['vanBase', 0, 100000], ['vanKm', 0, 1000], ['qtrBase', 0, 100000], ['qtrKm', 0, 1000], ['jmbBase', 0, 100000], ['jmbKm', 0, 1000], ['workerFee', 0, 10000]]) if (b[k] !== undefined && b[k] !== '') c[k] = n(b[k], lo, hi);
+      if (b.turnUrl !== undefined) c.turnUrl = String(b.turnUrl).trim().slice(0, 200);
+      if (b.turnUser !== undefined) c.turnUser = String(b.turnUser).trim().slice(0, 100);
+      if (b.turnPass !== undefined) c.turnPass = String(b.turnPass).trim().slice(0, 100);
       if (b.addPlace) c.places.push({ n: String(b.addPlace.n).slice(0, 40), k: n(b.addPlace.k, 1, 500) });
       if (typeof b.delPlace === 'number' && c.places.length > 1) c.places.splice(b.delPlace, 1);
       await save();
@@ -731,34 +808,113 @@ async function route(P, b, me) {
   }
 
   if (P === 'trips') {
-    if (me.role !== 'passenger') E('للركاب فقط', 403); if (active(me)) E('عندك رحلة شغالة');
+    if (me.role !== 'passenger') E('للركاب فقط', 403);
+    const svc = SVCN[b.svc] && b.svc !== 'fixed' ? b.svc : 'ride', now = Date.now(), far = svc === 'travel' || svc === 'freight';
+    let at = 0;
+    if (far) {
+      at = Math.round(+b.at) || 0;
+      if (!at || at < now - 5 * 60000 || at > now + 60 * 864e5) E(svc === 'travel' ? 'حدد موعد التحرك' : 'حدد وقت الاستلام');
+    }
+    const sched = !!at && at - now > LEAD;
+    if (!sched && active(me)) E('عندك رحلة شغالة');
     const pt = p => p && Math.abs(+p.lat) <= 90 && Math.abs(+p.lng) <= 180 ? { lat: +p.lat, lng: +p.lng } : E('موقع غير صحيح');
-    const from = pt(b.from), dest = pt(b.to), ty = T[b.type] || E('نوع غير صحيح'), km = km_(from, dest);
-    if (km < .3 || km > 500) E('المسافة غير مناسبة');
+    const from = pt(b.from), dest = pt(b.to), km = km_(from, dest), lim = far ? 1500 : 500;
+    if (km < .3 || km > lim) E('المسافة غير مناسبة');
+    const ti = svc === 'delivery' ? 2 : (T[b.type] ? +b.type : E('نوع غير صحيح'));
+    const ty = T[ti];
     const routeKm = Number(b.routeKm);
-    const billableKm = Number.isFinite(routeKm) && routeKm >= 0.3 && routeKm <= 500 ? +routeKm.toFixed(2) : km;
+    const billableKm = Number.isFinite(routeKm) && routeKm >= 0.3 && routeKm <= lim ? +routeKm.toFixed(2) : km;
     const routeMinutes = Number(b.routeMinutes);
-    const estimateMinutes = Number.isFinite(routeMinutes) && routeMinutes > 0 && routeMinutes < 1000 ? Math.round(routeMinutes) : Math.max(1, Math.round(billableKm * 2.5));
-    const variableFare = c.perKm > 0 ? billableKm * c.perKm : (billableKm * 4 + estimateMinutes * 0.75);
-    const s = Math.round((c.base + variableFare) * ty.m / 5) * 5;
+    const estimateMinutes = Number.isFinite(routeMinutes) && routeMinutes > 0 && routeMinutes < 3000 ? Math.round(routeMinutes) : Math.max(1, Math.round(billableKm * 2.5));
+    const extra = {}, o = { ti };
+    let tyName = ty.n;
+    if (svc === 'delivery') {
+      const k = b.pkg || {};
+      const name = String(k.name || '').trim().slice(0, 40), phone = String(k.phone || '').replace(/\D/g, '').slice(0, 15), desc = String(k.desc || '').trim().slice(0, 200);
+      const size = PKS[k.size] ? k.size : 's', weight = Math.round((+k.weight || 0) * 10) / 10;
+      if (!name || !/^\d{8,15}$/.test(phone)) E('اكتب اسم المستلم ورقم تليفونه صح');
+      if (!desc) E('اكتب وصف الطرد');
+      if (!(weight > 0 && weight <= 20)) E('وزن الطرد لازم يكون من 0.1 لحد 20 كجم (سكوتر)');
+      extra.pkg = { mode: k.mode === 'get' ? 'get' : 'send', name, phone, desc, size, weight };
+      Object.assign(o, { size, weight });
+      tyName = '🛵 توصيل طرد';
+    } else if (svc === 'travel') {
+      extra.round = !!b.round;
+      const ra = Math.round(+b.retAt) || 0;
+      if (extra.round && ra && ra > at) extra.retAt = ra;
+      o.round = extra.round;
+      tyName = '🧳 سفر · ' + ty.n + ' · ' + (extra.round ? 'ذهاب وعودة' : 'ذهاب فقط');
+    } else if (svc === 'freight') {
+      const f = b.frt || {}, veh = FV[f.veh] ? f.veh : E('اختار نوع العربية المناسبة للشحنة');
+      const desc = String(f.desc || '').trim().slice(0, 300), workers = Math.min(10, Math.max(0, Math.round(+f.workers || 0))), kg = Math.round(+f.kg || 0);
+      if (!desc) E('اكتب وصف الشحنة');
+      if (kg > FV[veh].kg) E('وزن الشحنة أكبر من حمولة ' + FV[veh].n + ' (' + FV[veh].kg + ' كجم)، اختار عربية أكبر');
+      let photo = '';
+      if (f.photo) {
+        const buf = Buffer.from(String(f.photo).replace(/^data:image\/\w+;base64,/, ''), 'base64');
+        if (buf.length > 100 && buf.length < 4e6) photo = await blobPut('photo', me.id, 'image/jpeg', buf);
+      }
+      extra.frt = { veh, desc, workers, kg, photo };
+      Object.assign(o, { veh, workers });
+      tyName = FV[veh].i + ' ' + FV[veh].n;
+    }
+    const s = quote(c, svc, billableKm, estimateMinutes, o);
     const bp = promosOf(me).sort((x, y) => y.pct - x.pct)[0];
     db.trips.push({
       id: id(), pid: me.id, pname: me.name, pphone: me.phone,
       to: String(b.to.name || 'الوجهة على الخريطة').slice(0, 80),
       fromName: String(b.from.name || 'موقع الراكب').slice(0, 80),
-      from, dest, km: billableKm, routeMinutes: estimateMinutes, type: ty.n,
+      from, dest, km: billableKm, routeMinutes: estimateMinutes, type: tyName, svc, at: at || 0, ...extra,
       fare: Math.min(Math.max(Math.round(+b.fare) || s, Math.ceil(s * .5)), Math.round(s * (1 + c.maxRaise / 100))),
       sug: s, pay: ['instapay', 'wallet'].includes(b.pay) ? b.pay : 'cash',
       promo: bp ? { id: bp.id, pct: bp.pct, type: bp.type } : null,
-      status: 'open', offers: [], msgs: [], created: Date.now()
+      status: sched ? 'scheduled' : 'open', offers: [], msgs: [], created: now
     });
+    await save(); return { scheduled: sched };
+  }
+
+  if (P === 'sub') {
+    if (me.role !== 'passenger') E('للركاب فقط', 403);
+    const pt = p => p && Math.abs(+p.lat) <= 90 && Math.abs(+p.lng) <= 180 ? { lat: +p.lat, lng: +p.lng } : E('موقع غير صحيح');
+    const from = pt(b.from), dest = pt(b.to), km = km_(from, dest);
+    if (km < .3 || km > 500) E('المسافة غير مناسبة');
+    const tm = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const dir = ['go', 'back', 'both'].includes(b.dir) ? b.dir : 'go';
+    if (dir !== 'back' && !tm.test(String(b.time || ''))) E('حدد ميعاد التحرك اليومي');
+    if (dir !== 'go' && !tm.test(String(b.ret || ''))) E('حدد ميعاد العودة اليومي');
+    const days = [...new Set((Array.isArray(b.days) ? b.days : []).map(Number).filter(x => x >= 0 && x <= 6))];
+    if (!days.length) E('اختار أيام تكرار الرحلة');
+    const ti = [0, 1].includes(+b.type) ? +b.type : 0;
+    let tz = String(b.tz || 'Africa/Cairo').slice(0, 60); try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { tz = 'Africa/Cairo'; }
+    const routeKm = Number(b.routeKm), billableKm = Number.isFinite(routeKm) && routeKm >= 0.3 && routeKm <= 500 ? +routeKm.toFixed(2) : km;
+    const rm = Number(b.routeMinutes), minutes = Number.isFinite(rm) && rm > 0 && rm < 1000 ? Math.round(rm) : Math.max(1, Math.round(billableKm * 2.5));
+    const s = quote(c, 'fixed', billableKm, minutes, { ti, dir });
+    const sb = {
+      id: id(), pid: me.id, pname: me.name, pphone: me.phone, from, dest,
+      fromName: String(b.from.name || 'موقع الراكب').slice(0, 80), to: String(b.to.name || 'الوجهة على الخريطة').slice(0, 80),
+      km: billableKm, minutes, time: dir !== 'back' ? b.time : '', ret: dir !== 'go' ? b.ret : '', days, dir, ti,
+      fare: Math.min(Math.max(Math.round(+b.fare) || s, Math.ceil(s * .5)), Math.round(s * (1 + c.maxRaise / 100))), sug: s,
+      pay: ['instapay', 'wallet'].includes(b.pay) ? b.pay : 'cash', tz, active: true, created: Date.now(), made: {}
+    };
+    (db.subs = db.subs || []).push(sb);
+    genSubs(Date.now());
+    await save(); return { id: sb.id };
+  }
+
+  if (P === 'subcancel') {
+    const sb = (db.subs || []).find(x => x.id === b.id && x.pid === me.id) || E('الاشتراك غير موجود');
+    sb.active = false;
+    for (const t of db.trips) if (t.sub === sb.id && ['scheduled', 'booked'].includes(t.status)) {
+      if (t.status === 'booked') push(db.users.find(u => u.id === t.did), '❌ الراكب ' + t.pname + ' أوقف الرحلة الثابتة، وتم إلغاء الحجز إلى ' + t.to);
+      refundWallet(t); t.status = 'cancelled'; t.cby = 'p';
+    }
     await save(); return {};
   }
 
   if (P === 'open') {
     if (me.role !== 'driver' || !me.approved || me.blocked || !me.online || me.balance < c.minBalance || active(me)) return { list: [], total: 0 };
-    const op = db.trips.filter(t => t.status === 'open'), R = c.radius || 20, near = op.filter(t => !me.lat || km_(me, t.from) <= R);
-    return { list: near.map(t => ({ ...t, away: me.lat ? km_(me, t.from) : null, mine: ((t.offers || []).find(o => o.did === me.id) || {}).price || 0 })), total: op.length };
+    const op = db.trips.filter(t => t.status === 'open' || t.status === 'scheduled'), R = c.radius || 20, near = op.filter(t => !me.lat || km_(me, t.from) <= R);
+    return { list: near.map(t => ({ ...t, msgs: undefined, calls: undefined, pkg: t.pkg ? { ...t.pkg, phone: '' } : undefined, away: me.lat ? km_(me, t.from) : null, mine: ((t.offers || []).find(o => o.did === me.id) || {}).price || 0 })), total: op.length };
   }
 
   if (P === 'online') {
@@ -769,8 +925,8 @@ async function route(P, b, me) {
 
   if (P === 'offer') {
     if (me.role !== 'driver' || !me.approved || me.blocked || !me.online || me.balance < c.minBalance) E('مش مسموح لك بتقديم عروض', 403);
-    if (active(me)) E('عندك رحلة شغالة');
-    const t = db.trips.find(x => x.id === b.tid && x.status === 'open') || E('الطلب مش متاح');
+    const t = db.trips.find(x => x.id === b.tid && ['open', 'scheduled'].includes(x.status)) || E('الطلب مش متاح');
+    if (t.status === 'open' && active(me)) E('عندك رحلة شغالة');
     if (t.pay === 'instapay' && !me.wallet) E('الراكب اختار إنستا باي، سجّل رقم المحفظة في بياناتك الأول');
     t.offers = t.offers || [];
     const g0 = t.sug || t.fare, cap = Math.round(g0 * (1 + c.maxRaise / 100)), pr0 = Math.round(+b.price) || 0;
@@ -857,6 +1013,42 @@ async function route(P, b, me) {
     await save(); return {};
   }
 
+  if (P === 'call/start') {
+    if (!callOk(t) || (t.pid !== me.id && t.did !== me.id)) E('المكالمة متاحة بعد قبول السواق للرحلة فقط');
+    if ([...calls.values()].some(k => k.tid === t.id && ['ringing', 'active'].includes(k.status) && Date.now() - k.ts < 3 * 36e5)) E('فيه مكالمة شغالة على الرحلة دي');
+    const sdp = String(b.sdp || ''); if (sdp.length < 20 || sdp.length > 30000) E('بيانات المكالمة غير صحيحة');
+    const isP = t.pid === me.id, k = { id: id() + id(), tid: t.id, caller: me.id, callee: isP ? t.did : t.pid, f: isP ? 'p' : 'd', cname: me.name, offer: sdp, status: 'ringing', ts: Date.now() };
+    calls.set(k.id, k);
+    (t.calls = t.calls || []).push({ id: k.id, f: k.f, ts: k.ts, kind: 'voip', status: 'ringing', dur: 0 });
+    if (t.calls.length > 50) t.calls.shift();
+    await save(); return { cid: k.id };
+  }
+  if (P === 'call/state' || P === 'call/answer' || P === 'call/end') {
+    const k = calls.get(String(b.cid || ''));
+    if (!k) return { status: 'ended' };
+    if (k.caller !== me.id && k.callee !== me.id) E('مينفعش', 403);
+    if (k.status === 'ringing' && Date.now() - k.ts > 45000) endCall(k, 'missed');
+    if (P === 'call/answer') {
+      if (k.callee !== me.id || k.status !== 'ringing') E('المكالمة انتهت');
+      const sdp = String(b.sdp || ''); if (sdp.length < 20 || sdp.length > 30000) E('بيانات المكالمة غير صحيحة');
+      k.answer = sdp; k.status = 'active'; k.acc = Date.now();
+      const l = callLog(k); if (l) l.status = 'active';
+      await save();
+    }
+    if (P === 'call/end') endCall(k, k.status === 'ringing' ? (me.id === k.callee ? 'declined' : 'missed') : 'ended');
+    return { status: k.status, answer: me.id === k.caller ? k.answer : undefined, dur: k.acc ? Math.round(((k.end || Date.now()) - k.acc) / 1000) : 0 };
+  }
+  if (P === 'call/rec') {
+    if (!t || (t.pid !== me.id && t.did !== me.id)) E('مينفعش');
+    const l = (t.calls || []).find(x => x.id === b.cid) || E('المكالمة غير موجودة');
+    const buf = Buffer.from(String(b.data || ''), 'base64');
+    if (buf.length < 500 || buf.length > 12e6) E('ملف التسجيل غير صالح');
+    if (l.rec && (l.recSize || 0) >= buf.length) return {};
+    const mime = /^audio\/[\w.+-]+(;.*)?$/.test(String(b.mime || '')) ? String(b.mime).split(';')[0] : 'audio/webm';
+    l.rec = await blobPut('rec', l.id, mime, buf); l.recSize = buf.length; l.recBy = t.pid === me.id ? 'p' : 'd';
+    await save(); return {};
+  }
+
   if (P === 'lost') {
     if (!t || t.pid !== me.id || t.status !== 'completed' || !t.did) E('مينفعش');
     if (t.lost && t.lost.status === 'open') E('البلاغ مفتوح بالفعل');
@@ -872,8 +1064,9 @@ async function route(P, b, me) {
 
   if (P === 'take') {
     if (me.role !== 'driver' || !me.approved || me.blocked || !me.online || me.balance < c.minBalance) E('مش مسموح لك بقبول طلبات', 403);
-    if (active(me)) E('عندك رحلة شغالة');
-    if (!t || t.status !== 'open') E('الطلب اتاخد أو اتلغى');
+    if (!t || !['open', 'scheduled'].includes(t.status)) E('الطلب اتاخد أو اتلغى');
+    if (t.status === 'open' && active(me)) E('عندك رحلة شغالة');
+    if (t.status === 'scheduled' && overlap(me, t)) E('عندك حجز تاني في نفس الميعاد تقريبًا');
     if (t.pay === 'instapay' && !me.wallet) E('الراكب اختار إنستا باي، سجّل رقم المحفظة في بياناتك الأول');
     if (t.pay === 'wallet') {
       const pu = user(t.pid), gross = t.fare || t.sug;
@@ -888,7 +1081,9 @@ async function route(P, b, me) {
       t.walletPaid = wPaid;
       t.cashRemainder = cashRem;
     }
-    Object.assign(t, { did: me.id, dname: me.name, dphone: me.phone, dwallet: me.wallet || '', car: me.car, plate: me.plate, price: t.fare, status: 'accepted', acc: Date.now() });
+    const bk = t.status === 'scheduled';
+    Object.assign(t, { did: me.id, dname: me.name, dphone: me.phone, dwallet: me.wallet || '', car: me.car, plate: me.plate, price: t.fare, status: bk ? 'booked' : 'accepted', acc: Date.now() });
+    if (bk) push(db.users.find(u => u.id === t.pid), '✅ السواق ' + me.name + ' أكد حجز رحلتك إلى ' + t.to);
     await save(); return {};
   }
 
@@ -900,7 +1095,7 @@ async function route(P, b, me) {
   }
 
   if (P === 'msg') {
-    if (!t || (t.pid !== me.id && t.did !== me.id) || !(ACT.includes(t.status) || (t.lost && t.lost.status === 'open'))) E('مينفعش');
+    if (!t || (t.pid !== me.id && t.did !== me.id) || !(ACT.includes(t.status) || t.status === 'booked' || (t.lost && t.lost.status === 'open'))) E('مينفعش');
     const txt = String(b.txt || '').trim().slice(0, 300); if (!txt) E('الرسالة فاضية');
     (t.msgs = t.msgs || []).push({ f: t.pid === me.id ? 'p' : 'd', t: txt, ts: Date.now() });
     if (t.lost && t.lost.status === 'open') push(user(t.pid === me.id ? t.did : t.pid), '💬 رد جديد بخصوص بلاغ فقدان الأغراض');
@@ -908,9 +1103,11 @@ async function route(P, b, me) {
   }
 
   if (P === 'accept') {
-    if (!t || t.pid !== me.id || t.status !== 'open') E('الطلب مش متاح');
+    if (!t || t.pid !== me.id || !['open', 'scheduled'].includes(t.status)) E('الطلب مش متاح');
     const o = t.offers.find(x => x.did === b.did) || E('العرض مش موجود'), d = user(o.did);
-    if (active(d)) E('السواق بقى مشغول، اختار عرض تاني');
+    const bk = t.status === 'scheduled';
+    if (!bk && active(d)) E('السواق بقى مشغول، اختار عرض تاني');
+    if (bk && overlap(d, t)) E('السواق عنده حجز تاني في نفس الميعاد، اختار عرض تاني');
     if (t.pay === 'wallet') {
       const pu = user(t.pid), gross = o.price;
       const promoActive = t.promo && isOpen(t.promo.type || 'admin');
@@ -924,7 +1121,8 @@ async function route(P, b, me) {
       t.walletPaid = wPaid;
       t.cashRemainder = cashRem;
     }
-    Object.assign(t, { did: d.id, dname: d.name, dphone: d.phone, dwallet: d.wallet || '', car: d.car, plate: d.plate, price: o.price, status: 'accepted' });
+    Object.assign(t, { did: d.id, dname: d.name, dphone: d.phone, dwallet: d.wallet || '', car: d.car, plate: d.plate, price: o.price, status: bk ? 'booked' : 'accepted' });
+    if (bk) push(d, '✅ الراكب ' + me.name + ' قبل عرضك وحجز رحلة إلى ' + t.to, 'urgent');
     await save(); return {};
   }
 
@@ -932,17 +1130,21 @@ async function route(P, b, me) {
     const nx = { accepted: 'arrived', arrived: 'started', started: 'completed' };
     if (!t || t.did !== me.id || nx[t.status] !== b.status) E('حالة غير صحيحة');
     t.status = b.status;
+    if (b.status === 'started' && t.svc === 'delivery') t.inspected = Date.now();
     if (b.status === 'completed') completeTrip(t, me);
     await save(); return {};
   }
 
   if (P === 'cancel') {
-    if (!t || (t.pid !== me.id && t.did !== me.id) || !['open', 'accepted', 'arrived'].includes(t.status)) E('مينفعش الإلغاء');
-    if (t.pay === 'wallet' && Number(t.walletPaid) > 0) {
-      const pu = db.users.find(u => u.id === t.pid);
-      if (pu) pu.walletBalance = +((Number(pu.walletBalance) || 0) + Number(t.walletPaid)).toFixed(2);
-      t.walletPaid = 0; t.cashRemainder = 0;
+    if (!t || (t.pid !== me.id && t.did !== me.id) || !['open', 'accepted', 'arrived', 'scheduled', 'booked'].includes(t.status)) E('مينفعش الإلغاء');
+    refundWallet(t);
+    if (t.status === 'booked' && t.did === me.id) {
+      // السواق اعتذر عن حجز مستقبلي: الطلب يرجع يستقبل عروض تاني
+      Object.assign(t, { did: undefined, dname: undefined, dphone: undefined, dwallet: undefined, car: undefined, plate: undefined, price: undefined, status: 'scheduled', offers: (t.offers || []).filter(o => o.did !== me.id) });
+      push(db.users.find(u => u.id === t.pid), '⚠️ السواق ' + me.name + ' اعتذر عن حجز رحلتك إلى ' + t.to + '، وطلبك رجع يستقبل عروض من سواقين تانيين');
+      await save(); return {};
     }
+    if (t.status === 'booked') push(db.users.find(u => u.id === t.did), '❌ الراكب ' + t.pname + ' ألغى الحجز إلى ' + t.to);
     t.status = 'cancelled'; t.cby = t.pid === me.id ? 'p' : 'd';
     await save(); return {};
   }
@@ -960,6 +1162,7 @@ async function route(P, b, me) {
 
 initDb().then(() => {
   pollTelegram();
+  setInterval(tick, 30000); tick();
   http.createServer(async (q, r) => {
     const p = new URL(q.url, 'http://x').pathname;
     r.setHeader('Access-Control-Allow-Origin', '*');
@@ -984,6 +1187,17 @@ initDb().then(() => {
       if (!me || me.role !== 'admin' || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
       r.writeHead(200, { 'Content-Type': 'application/pdf' });
       return r.end(fs.readFileSync(f));
+    }
+    if (p.startsWith('/api/blob/')) {
+      const bid = p.split('/').pop().replace(/[^a-f0-9]/g, '');
+      if (!me) { r.writeHead(401); return r.end(); }
+      try {
+        const row = (await pool.query('select kind,owner,mime,data from blobs where id=$1', [bid])).rows[0];
+        const ok = row && (me.role === 'admin' || (row.kind === 'photo' && (me.role === 'driver' || row.owner === me.id)));
+        if (!ok) { r.writeHead(404); return r.end(); }
+        r.writeHead(200, { 'Content-Type': row.mime || 'application/octet-stream', 'Cache-Control': 'private, max-age=3600' });
+        return r.end(row.data);
+      } catch (e) { r.writeHead(500); return r.end(); }
     }
     const send = (o, c = 200) => { r.writeHead(c, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(o)); };
     try { send(await route(p.slice(5), b, me)); } catch (e) { send({ error: e.message }, e.code || 400); }
