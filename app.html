@@ -226,8 +226,17 @@ function pax(){
  const f=S.from||here(),d=S.dest,km=d?(S.routeKm||km_(f,d)):0,pr=x=>Math.round((c.base+(c.perKm>0?km*c.perKm:(km*4+(S.routeMinutes||Math.max(1,Math.round(km*2.5)))*.75)))*x.m/5)*5,sug=pr(c.types[S.ti]);
  S.cap=Math.round(sug*(1+(c.maxRaise??30)/100));S.flo=Math.ceil(sug*.5);if(d&&!S.fare)S.fare=sug;
  const nn=S.near||[],near=nn.length?`🚗 ${N(nn.length)} سواق قريبين منك، أقربهم على بُعد ${N(Math.min(...nn.map(x=>x.d)))} كم`:'مفيش سواقين ظاهرين قريبين دلوقتي، اطلب وهنبلّغ السواقين',showC=!S[S.sel]||S.cn;
- return tabs()+`<div class="card"><div class="row"><div class="grow"><b>💳 محفظة وصلني</b><div class="mut">رصيدك المتاح للدفع في الرحلات (يستقبل شحن الإدارة وتحويلات السائق)</div></div><b style="font-size:20px;color:var(--pri)">${N(S.me.walletBalance||0)} ج.م</b></div></div>`+promoBar()+`<div class="fld" style="display:block"><div class="row"><span>📍</span><div class="grow"><small class="mut">مكان الالتقاء</small><input id="q_from" data-place-search="from" autocomplete="off" placeholder="ابحث عن مكان الالتقاء" value="${X(S.qFrom||'')}" style="margin:4px 0 0"></div><button data-a="sel" data-b='{"s":"from"}'>تحديد</button></div>${S.sel==='from'&&S.res?`<div class="card">${S.res.map((r,i)=>`<button class="res" data-a="pick" data-b='{"i":${i}}'>${X(r.name)}</button>`).join('')}</div>`:''}<div class="mut">${S.from?X(S.from.name):'سيتم تحديد موقعك الحالي تلقائيًا'}</div></div>
- <div class="fld" style="display:block"><div class="row"><span>🏁</span><div class="grow"><small class="mut">الوجهة</small><input id="q_dest" data-place-search="dest" autocomplete="off" placeholder="ابحث عن الوجهة أو المكان" value="${X(S.qDest||'')}" style="margin:4px 0 0"></div><button data-a="sel" data-b='{"s":"dest"}'>تحديد</button></div>${S.sel==='dest'&&S.res?`<div class="card">${S.res.map((r,i)=>`<button class="res" data-a="pick" data-b='{"i':${i}}'>${X(r.name)}</button>`).join('')}</div>`:''}<div class="mut">${d?X(d.name):'اكتب اسم الوجهة أو حرّك الخريطة'}</div></div>
+ return tabs()+`<div class="card"><div class="row"><div class="grow"><b>💳 محفظة وصلني</b><div class="mut">رصيدك المتاح للدفع في الرحلات (يستقبل شحن الإدارة وتحويلات السائق)</div></div><b style="font-size:20px;color:var(--pri)">${N(S.me.walletBalance||0)} ج.م</b></div></div>`+promoBar()+`<div class="fld" style="display:block"><div class="row"><span>📍</span><div class="grow"><small class="mut">مكان الالتقاء</small><input id="q_from" data-place-search="from" autocomplete="off"
+       placeholder="ابحث عن مكان الالتقاء"
+       value="${X(S.qFrom || (S.from && S.sel!=='from' ? S.from.name : ''))}"
+       style="margin:4px 0 0"></div>// مكان الالتقاء
+// مكان الالتقاء
+<div class="fld" style="display:block" aria-pressed="${S.sel==='from'}"></div>${S.sel==='from'&&S.res?`<div class="card">${S.res.map((r,i)=>`<button class="res" data-a="pick" data-b='{"i":${i}}'>${X(r.name)}</button>`).join('')}</div>`:''}<div class="mut">${S.from?X(S.from.name):'سيتم تحديد موقعك الحالي تلقائيًا'}</div></div>
+ <div class="fld" style="display:block"><div class="row"><span>🏁</span><div class="grow"><small class="mut">الوجهة</small><input id="q_dest" data-place-search="dest" autocomplete="off"
+       placeholder="ابحث عن الوجهة أو المكان"
+       value="${X(S.qDest || (S.dest && S.sel!=='dest' ? S.dest.name : ''))}"
+       style="margin:4px 0 0"></div>// الوجهة
+<div class="fld" style="display:block" aria-pressed="${S.sel==='dest'}"></div>${S.sel==='dest'&&S.res?`<div class="card">${S.res.map((r,i)=>`<button class="res" data-a="pick" data-b='{"i":${i}}'>${X(r.name)}</button>`).join('')}</div>`:''}<div class="mut">${d?X(d.name):'اكتب اسم الوجهة أو حرّك الخريطة'}</div></div>
  <div class="mut" style="margin:8px 0 2px">${near}</div><div class="mut" style="margin-bottom:6px">📌 ${S.cn?X(S.cn):'حرّك الخريطة لتحديد المكان تلقائيًا'}</div>`+(d?`<h2 style="margin-top:12px">رحلتك · ${N(km)} كم${S.routeMinutes?' · '+N(S.routeMinutes)+' دقيقة تقريبًا':''}</h2><div class="types">${c.types.map((x,i)=>`<button class="type" aria-pressed="${i===S.ti}" data-a="set" data-b='{"ti":${i}}'><span>${x.i}</span><b>${x.n}</b><i>${N(pr(x))} ج.م</i></button>`).join('')}</div>
  <div class="ob"><div class="mut">سعرك (المقترح ${N(sug)} ج.م). السواق يقبله أو يعرض سعر تاني · الحد الأقصى ${N(S.cap)} ج.م</div><div class="st"><button data-a="fare" data-b='{"v":5}'>+</button><div class="price">${N(S.fare)} ج.م</div><button data-a="fare" data-b='{"v":-5}'>−</button></div></div>
  <div class="types" style="grid-template-columns:repeat(3,1fr)"><button class="type" aria-pressed="${S.pay==='cash'}" data-a="set" data-b='{"pay":"cash"}'><span>💵</span><b>كاش</b></button><button class="type" aria-pressed="${S.pay==='instapay'}" data-a="set" data-b='{"pay":"instapay"}'><span>📲</span><b>إنستا باي</b></button><button class="type" aria-pressed="${S.pay==='wallet'}" data-a="set" data-b='{"pay":"wallet"}'><span>💳</span><b>محفظة</b></button></div>
@@ -595,6 +604,22 @@ async function buildPdf(fl){const pdf=new window.jspdf.jsPDF({unit:'mm',format:'
 
 let placeSearchTimer=0,placeSearchSeq=0;
 document.addEventListener('input',e=>{const el=e.target.closest('[data-place-search]');if(!el)return;const kind=el.dataset.placeSearch,q=el.value.trim();S.sel=kind;S[kind==='from'?'qFrom':'qDest']=el.value;clearTimeout(placeSearchTimer);if(q.length<2){S.res=null;draw(1);return}const seq=++placeSearchSeq;placeSearchTimer=setTimeout(async()=>{try{const results=await search(q);if(seq!==placeSearchSeq)return;S.res=results;S.sel=kind;draw(1)}catch(err){S.res=[];draw(1)}},350)});
+
+/* ⬇️⬇️ الإضافة الجديدة هنا ⬇️⬇️ */
+document.addEventListener('focusin', e => {
+  const el = e.target.closest('[data-place-search]');
+  if (!el) return;
+  const kind = el.dataset.placeSearch;
+  if (S.sel === kind) return;
+  S.sel = kind;
+  S.res = null;
+  S.cn = '';
+  S.ck = '';
+  draw(1);
+  upMap();
+});
+/* ⬆️⬆️ نهاية الإضافة ⬆️⬆️ */
+
 document.onclick=async e=>{unlockAudioAndVoices();
  if(!S.gps||(!S.micOk&&!micPrompted)||('Notification' in window&&Notification.permission==='default'))requestPermissionsSequentiallyOnTap();
  const cl=e.target.closest('[data-call]');if(cl&&S.tok)api('calllog',{tid:cl.dataset.call}).catch(()=>{});
