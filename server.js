@@ -331,6 +331,117 @@ function checkLost() {
 setInterval(checkLost, 30000);
 
 async function route(P, b, me) {
+  // البحث عن الأماكن: TomTom أولاً، ثم OpenStreetMap تلقائيًا
+  if (P === 'places/search') {
+    const q = String(b.q || '').trim().slice(0, 160);
+    if (q.length < 2) return { results: [] };
+
+    const lat = Number.isFinite(Number(b.lat)) ? Number(b.lat) : 30.0444;
+    const lon = Number.isFinite(Number(b.lon)) ? Number(b.lon) : 31.2357;
+
+    const clean = rows => (rows || []).map(x => ({
+      lat: Number(x.lat),
+      lng: Number(x.lng),
+      name: String(x.name || '').trim()
+    })).filter(x =>
+      Number.isFinite(x.lat) &&
+      Number.isFinite(x.lng) &&
+      x.name
+    ).slice(0, 7);
+
+    // المحاولة الأولى: TomTom
+    if (c.tomtomKey) {
+      try {
+        const u = new URL(
+          'https://api.tomtom.com/search/2/search/' +
+          encodeURIComponent(q) + '.json'
+        );
+
+        u.search = new URLSearchParams({
+          key: c.tomtomKey,
+          limit: '7',
+          lat: String(lat),
+          lon: String(lon),
+          countrySet: 'EG',
+          language: 'ar'
+        }).toString();
+
+        const r = await fetch(u, {
+          signal: AbortSignal.timeout(7000)
+        });
+
+        if (r.ok) {
+          const j = await r.json();
+
+          const results = clean((j.results || []).map(x => ({
+            lat: x.position && x.position.lat,
+            lng: x.position && x.position.lon,
+            name: [
+              x.poi && x.poi.name,
+              x.address && x.address.freeformAddress
+            ].filter(Boolean).join('، ')
+          })));
+
+          if (results.length) {
+            return { results, provider: 'tomtom' };
+          }
+        }
+      } catch (e) {
+        console.warn('TomTom search fallback:', e.message);
+      }
+    }
+
+    // المحاولة الثانية: OpenStreetMap
+    try {
+      const u = new URL(
+        'https://nominatim.openstreetmap.org/search'
+      );
+
+      u.search = new URLSearchParams({
+        format: 'jsonv2',
+        q,
+        limit: '7',
+        countrycodes: 'eg',
+        'accept-language': 'ar,en',
+        addressdetails: '1',
+        viewbox: `${lon - 0.7},${lat + 0.7},${lon + 0.7},${lat - 0.7}`,
+        bounded: '0'
+      }).toString();
+
+      const r = await fetch(u, {
+        headers: {
+          'User-Agent': 'WassalniApp/1.0 (place search)',
+          'Accept-Language': 'ar,en'
+        },
+        signal: AbortSignal.timeout(10000)
+      });
+
+      if (!r.ok) {
+        throw new Error('OpenStreetMap HTTP ' + r.status);
+      }
+
+      const j = await r.json();
+
+      const results = clean((j || []).map(x => ({
+        lat: x.lat,
+        lng: x.lon,
+        name: x.name || x.display_name
+      })));
+
+      return {
+        results,
+        provider: 'nominatim'
+      };
+
+    } catch (e) {
+      console.error('Place search failed:', e.message);
+
+      return {
+        results: [],
+        error: 'تعذر تحميل اقتراحات الأماكن. تأكد من اتصال السيرفر بالإنترنت.'
+      };
+    }
+  }
   const c = db.cfg;
 
   if (P === 'register') {
