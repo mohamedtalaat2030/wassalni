@@ -229,13 +229,13 @@ function pax(){
  return tabs()+`<div class="card"><div class="row"><div class="grow"><b>💳 محفظة وصلني</b><div class="mut">رصيدك المتاح للدفع في الرحلات (يستقبل شحن الإدارة وتحويلات السائق)</div></div><b style="font-size:20px;color:var(--pri)">${N(S.me.walletBalance||0)} ج.م</b></div></div>`+promoBar()+`<div class="fld" style="display:block"><div class="row"><span>📍</span><div class="grow"><small class="mut">مكان الالتقاء</small><input id="q_from" data-place-search="from" autocomplete="off"
        placeholder="ابحث عن مكان الالتقاء"
        value="${X(S.qFrom || (S.from && S.sel!=='from' ? S.from.name : ''))}"
-       style="margin:4px 0 0"></div>// مكان الالتقاء
-// مكان الالتقاء
+       style="margin:4px 0 0"></div>
+
 <div class="fld" style="display:block" aria-pressed="${S.sel==='from'}"></div>${S.sel==='from'&&S.res?`<div class="card">${S.res.map((r,i)=>`<button class="res" data-a="pick" data-b='{"i":${i}}'>${X(r.name)}</button>`).join('')}</div>`:''}<div class="mut">${S.from?X(S.from.name):'سيتم تحديد موقعك الحالي تلقائيًا'}</div></div>
  <div class="fld" style="display:block"><div class="row"><span>🏁</span><div class="grow"><small class="mut">الوجهة</small><input id="q_dest" data-place-search="dest" autocomplete="off"
        placeholder="ابحث عن الوجهة أو المكان"
        value="${X(S.qDest || (S.dest && S.sel!=='dest' ? S.dest.name : ''))}"
-       style="margin:4px 0 0"></div>// الوجهة
+       style="margin:4px 0 0"></div>
 <div class="fld" style="display:block" aria-pressed="${S.sel==='dest'}"></div>${S.sel==='dest'&&S.res?`<div class="card">${S.res.map((r,i)=>`<button class="res" data-a="pick" data-b='{"i":${i}}'>${X(r.name)}</button>`).join('')}</div>`:''}<div class="mut">${d?X(d.name):'اكتب اسم الوجهة أو حرّك الخريطة'}</div></div>
  <div class="mut" style="margin:8px 0 2px">${near}</div><div class="mut" style="margin-bottom:6px">📌 ${S.cn?X(S.cn):'حرّك الخريطة لتحديد المكان تلقائيًا'}</div>`+(d?`<h2 style="margin-top:12px">رحلتك · ${N(km)} كم${S.routeMinutes?' · '+N(S.routeMinutes)+' دقيقة تقريبًا':''}</h2><div class="types">${c.types.map((x,i)=>`<button class="type" aria-pressed="${i===S.ti}" data-a="set" data-b='{"ti":${i}}'><span>${x.i}</span><b>${x.n}</b><i>${N(pr(x))} ج.م</i></button>`).join('')}</div>
  <div class="ob"><div class="mut">سعرك (المقترح ${N(sug)} ج.م). السواق يقبله أو يعرض سعر تاني · الحد الأقصى ${N(S.cap)} ج.م</div><div class="st"><button data-a="fare" data-b='{"v":5}'>+</button><div class="price">${N(S.fare)} ج.م</div><button data-a="fare" data-b='{"v":-5}'>−</button></div></div>
